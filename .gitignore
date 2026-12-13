@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Datasets & large artifacts (do not commit shared datasets)
+data/
+dataset/
+datasets/
+*.csv
+*.tsv
+*.parquet
+*.feather
+*.xlsx
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+*.onnx
+*.zip
+*.tar.gz
+
+# LaTeX / Reports build files
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# OS & Editors
+.DS_Store
+.vscode/
+.idea/
