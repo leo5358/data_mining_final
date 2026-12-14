@@ -1,0 +1,84 @@
+"""Shared arguments and local artifact paths for the four numbered commands."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))  # Allow "python scripts/01_prepare_data.py" from any directory.
+
+
+def options(description: str, *, prepare: bool = False):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--demo", action="store_true", help="使用離線合成資料")
+    parser.add_argument("--config", type=Path, default=ROOT / "configs/experiment.yaml")
+    parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
+    if prepare:
+        parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
+    else:
+        parser.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
+        parser.add_argument("--method", choices=("svd", "rp"), default="svd")
+        parser.add_argument("--seed", type=int, help="預設使用設定檔中的第一個種子")
+
+    args = parser.parse_args()
+    args.cfg = cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    args.mode = "demo" if args.demo else "clinc150"
+    if args.demo:
+        if prepare and args.download:
+            parser.error("--demo 和 --download 不能同時使用。")
+        cfg["dataset"]["revision"] = "synthetic-v1"
+        cfg["dimensions"] = cfg["demo"]["dimensions"]
+        for key in ("test_per_intent", "geometry_per_intent"):
+            cfg["splits"][key] = cfg["demo"][key]
+
+    args.data = args.work_dir / "data"
+    args.splits = args.data / "splits" / args.mode
+    args.embeddings = args.data / "embeddings" / args.mode
+    if not prepare:
+        if args.split not in ["A", *cfg["splits"]["held_out"]]:
+            parser.error(f"未知的切分 {args.split}")
+        if args.seed is None:
+            args.seed = cfg["seeds"][0]
+        args.run = args.work_dir / "outputs" / args.mode / args.split / f"{args.method}-{args.seed}"
+    return args
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
+
+
+def read_json(path, step):
+    if not path.is_file():
+        raise SystemExit(f"找不到 {path}，請先用相同設定執行 {step}。")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def prepared(args):
+    manifest = read_json(args.splits / f"{args.split}.json", "01_prepare_data.py")
+    if (
+        manifest["revision"] != args.cfg["dataset"]["revision"]
+        or manifest["tfidf"] != args.cfg["tfidf"]
+        or manifest["splits"] != args.cfg["splits"]
+    ):
+        raise SystemExit("切分或 TF-IDF 設定已更改，請重新執行 01_prepare_data.py。")
+    return manifest, args.embeddings / manifest["key"]
+
+
+def completed(args):
+    manifest, cache = prepared(args)
+    report = read_json(args.run / "reduction.json", "02_run_reduction.py")
+    if report.get("status") != "complete":
+        raise SystemExit("降維尚未完成，請檢查 reduction.json 並重新執行 02_run_reduction.py。")
+    if (
+        report["key"] != manifest["key"]
+        or report["dimensions"] != args.cfg["dimensions"]
+        or report["neighbors"] != args.cfg["neighbors"]
+    ):
+        raise SystemExit("降維結果使用不同的樣本或設定，請重新執行 02_run_reduction.py。")
+    return manifest, cache, report

@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -13,6 +14,8 @@ venv/
 data/
 dataset/
 datasets/
+outputs/*
+!outputs/.gitkeep
 *.csv
 *.tsv
 *.parquet
