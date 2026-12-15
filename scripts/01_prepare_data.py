@@ -12,7 +12,7 @@ from src.embeddings import prepare_tfidf
 
 
 def main():
-    args = options(__doc__, prepare=True)
+    args = options(__doc__, stage="prepare")
     cfg = args.cfg
     splits = cfg["splits"]
     if args.demo:

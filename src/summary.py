@@ -1,0 +1,102 @@
+"""Combine repeated TF-IDF runs for a single split (PLAN.md sections 4.3 and 5.1)."""
+
+from math import isfinite
+from statistics import mean, stdev
+
+METHODS = {"svd": "Truncated SVD", "rp": "Gaussian random projection"}
+THRESHOLD = 0.95
+
+
+def describe(values):
+    """A single observation has no sample standard deviation."""
+    return {"mean": mean(values), "sd": stdev(values) if len(values) > 1 else None}
+
+
+def summarize_method(runs, dimensions, original):
+    """Choose the smallest passing dimension without assuming monotone retention."""
+    baseline = original["purity@15"]
+    by_dimension = {}
+    passing = []
+    for d in sorted(dimensions):
+        scores = [run["scores"][str(d)] for run in runs]
+        row = {name: describe([s[name] for s in scores]) for name in original}
+        for name in ("domain_nmi", "domain_ari"):
+            row[name]["delta"] = row[name]["mean"] - original[name]
+        row["retention"] = None
+        if baseline > 0:
+            p = row["purity@15"]
+            row["retention"] = {
+                "mean": p["mean"] / baseline,
+                "sd": p["sd"] / baseline if p["sd"] is not None else None,
+            }
+            if p["mean"] >= THRESHOLD * baseline:
+                passing.append(d)
+        by_dimension[str(d)] = row
+    return {
+        "by_dimension": by_dimension,
+        "d95": min(passing, default=None),
+        "status": "undefined" if not baseline else ("reached" if passing else "not_reached"),
+    }
+
+
+def summarize(reports, manifest, cfg):
+    """Require complete, comparable runs before reporting a threshold."""
+    seeds, dims = cfg["seeds"], cfg["dimensions"]
+    for name, values in (("seeds", seeds), ("dimensions", dims)):
+        if not values or len(set(values)) != len(values):
+            raise ValueError(f"{name} 不能為空或包含重複值。")
+    if 15 not in cfg["neighbors"]:
+        raise ValueError("計算 d95 需要在 neighbors 中設定 15。")
+
+    expected = {
+        "key": manifest["key"],
+        "revision": manifest["revision"],
+        "split": manifest["split"],
+        "n": len(manifest["common_ids"]),
+        "dimensions": dims,
+        "neighbors": cfg["neighbors"],
+        "status": "complete",
+    }
+    metrics = [f"purity@{k}" for k in cfg["neighbors"]] + ["domain_nmi", "domain_ari"]
+    original = None
+    for method in METHODS:
+        for seed in seeds:
+            label = f"{method}-{seed}"
+            run = reports.get(label)
+            if not isinstance(run, dict):
+                raise ValueError(f"缺少 {label}，請使用 --run-missing 補跑。")
+            for field, value in {**expected, "method": method, "seed": seed}.items():
+                if run.get(field) != value:
+                    raise ValueError(f"{label} 的 {field} 不符，請檢查或重跑該次實驗。")
+            if not run.get("sklearn"):
+                raise ValueError(f"{label} 缺少 scikit-learn 版本。")
+            expected["sklearn"] = run["sklearn"]
+            scores = run.get("scores", {})
+            for dimension in ["original", *map(str, dims)]:
+                row = scores.get(dimension) if isinstance(scores, dict) else None
+                for metric in metrics:
+                    value = row.get(metric) if isinstance(row, dict) else None
+                    lower = -1 if metric == "domain_ari" else 0
+                    if (
+                        type(value) not in (int, float)
+                        or not isfinite(value)
+                        or not lower <= value <= 1
+                    ):
+                        raise ValueError(f"{label} 的 {dimension} 缺少有效的 {metric}。")
+            baseline = {key: scores["original"][key] for key in metrics}
+            if original is not None and baseline != original:
+                raise ValueError(f"{label} 的原始基準與其他實驗不同。")
+            original = baseline
+
+    return {
+        **expected,
+        "seeds": seeds,
+        "tfidf": manifest["tfidf"],
+        "coverage": manifest["coverage"],
+        "threshold": THRESHOLD,
+        "original": original,
+        "methods": {
+            method: summarize_method([reports[f"{method}-{s}"] for s in seeds], dims, original)
+            for method in METHODS
+        },
+    }

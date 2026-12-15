@@ -1,0 +1,175 @@
+"""RQ2 threshold, data consistency and offline CLI regression checks."""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from math import sqrt
+from pathlib import Path
+
+import yaml
+
+from src.summary import summarize
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SummaryTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg = {"seeds": [11, 23], "dimensions": [32, 8, 16], "neighbors": [5, 15]}
+        self.manifest = {
+            "key": "sample-set",
+            "revision": "revision",
+            "split": "A",
+            "common_ids": list(range(20)),
+            "coverage": 1.0,
+            "tfidf": {},
+        }
+
+        def scores(purity):
+            return {"purity@5": 0.9, "purity@15": purity, "domain_nmi": 0.6, "domain_ari": -0.1}
+
+        self.reports = {}
+        for method in ("svd", "rp"):
+            for seed, purity in [(11, 0.75), (23, 0.77)]:
+                self.reports[f"{method}-{seed}"] = {
+                    "method": method,
+                    "seed": seed,
+                    "n": 20,
+                    "sklearn": "1.10.0",
+                    "status": "complete",
+                    "key": "sample-set",
+                    "revision": "revision",
+                    "dimensions": [32, 8, 16],
+                    "neighbors": [5, 15],
+                    "split": "A",
+                    "scores": {
+                        "original": scores(0.8),
+                        "8": scores(purity),
+                        "16": scores(0.6),
+                        "32": scores(0.9),
+                    },
+                }
+
+    def summarize(self):
+        return summarize(self.reports, self.manifest, self.cfg)["methods"]["svd"]
+
+    def test_minimum_inclusive_threshold_on_nonmonotone_curve(self):
+        result = self.summarize()
+        self.assertEqual(result["d95"], 8)
+        self.assertEqual(result["status"], "reached")
+        point = result["by_dimension"]["8"]
+        self.assertAlmostEqual(point["purity@15"]["sd"], sqrt(2) * 0.01)
+        self.assertAlmostEqual(point["retention"]["mean"], 0.95)
+        self.assertAlmostEqual(point["retention"]["sd"], sqrt(2) * 0.01 / 0.8)
+        self.assertGreater(result["by_dimension"]["32"]["retention"]["mean"], 1)
+
+    def test_not_reached_and_zero_are_distinct(self):
+        for report in self.reports.values():
+            report["scores"]["original"]["purity@15"] = 1
+        result = self.summarize()
+        self.assertIsNone(result["d95"])
+        self.assertEqual(result["status"], "not_reached")
+        for report in self.reports.values():
+            report["scores"]["original"]["purity@15"] = 0
+        result = self.summarize()
+        self.assertEqual(result["status"], "undefined")
+        self.assertIsNone(result["d95"])
+        self.assertIsNone(result["by_dimension"]["8"]["retention"])
+
+    def test_single_seed_and_domain_delta(self):
+        self.cfg["seeds"] = [11]
+        self.reports["svd-11"]["scores"]["8"]["domain_nmi"] = 0.1
+        point = self.summarize()["by_dimension"]["8"]
+        self.assertAlmostEqual(point["domain_nmi"]["delta"], -0.5)
+        self.assertIsNone(point["domain_nmi"]["sd"])
+        self.assertIsNone(point["retention"]["sd"])
+
+    def test_reject_incomplete_or_incompatible_runs(self):
+        report = self.reports["rp-23"]
+        for field, value in [
+            ("key", "stale"),
+            ("split", "B2"),
+            ("seed", 42),
+            ("method", "svd"),
+            ("status", "failed"),
+            ("dimensions", [8]),
+            ("sklearn", "other"),
+        ]:
+            with self.subTest(field=field):
+                self.reports["rp-23"] = {**report, field: value}
+                with self.assertRaisesRegex(ValueError, f"rp-23.*{field}"):
+                    self.summarize()
+        del self.reports["rp-23"]
+        with self.assertRaisesRegex(ValueError, "rp-23"):
+            self.summarize()
+
+    def test_reject_invalid_scores_and_different_baselines(self):
+        scores = self.reports["svd-23"]["scores"]
+        scores["original"]["purity@15"] = 0.65
+        with self.assertRaisesRegex(ValueError, "原始基準"):
+            self.summarize()
+        scores["original"]["purity@15"] = 0.8
+        scores["8"]["purity@15"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "8.*purity@15"):
+            self.summarize()
+        del scores["8"]
+        with self.assertRaisesRegex(ValueError, "8.*purity@5"):
+            self.summarize()
+
+    def test_reject_duplicate_seeds(self):
+        self.cfg["seeds"] = [11, 11]
+        with self.assertRaisesRegex(ValueError, "seeds"):
+            self.summarize()
+
+
+class SummaryCommandTests(unittest.TestCase):
+    def test_run_missing_then_reuse_existing_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = yaml.safe_load((ROOT / "configs/experiment.yaml").read_text())
+            cfg["seeds"] = [42]
+            config = root / "custom.yaml"
+            config.write_text(yaml.safe_dump(cfg))
+
+            def run(script, *flags, check=True):
+                return subprocess.run(
+                    [
+                        sys.executable,
+                        str(ROOT / "scripts" / script),
+                        "--config",
+                        str(config),
+                        "--demo",
+                        "--work-dir",
+                        tmp,
+                        *flags,
+                    ],
+                    check=check,
+                    cwd=tmp,
+                    capture_output=True,
+                    text=True,
+                )
+
+            run("01_prepare_data.py")
+            step = "05_summarize.py"
+            out = root / "outputs/demo/B2"
+            missing = run(step, "--split", "B2", check=False)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("--run-missing", missing.stderr)
+            self.assertFalse((out / "summary.json").exists())
+
+            run(step, "--split", "B2", "--run-missing")
+            report = json.loads((out / "summary.json").read_text())
+            self.assertEqual(report["seeds"], [42])
+            self.assertEqual(report["split"], "B2")
+            self.assertEqual(set(report["methods"]), {"svd", "rp"})
+            self.assertTrue((out / "retention.png").read_bytes().startswith(b"\x89PNG"))
+            path = out / "rp-42/reduction.json"
+            old_time = path.stat().st_mtime_ns
+            run(step, "--split", "B2", "--run-missing")
+            self.assertEqual(old_time, path.stat().st_mtime_ns)
+            path.write_text('{"status": "failed"}')
+            rejected = run(step, "--split", "B2", "--run-missing", check=False)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("rp-42", rejected.stderr)

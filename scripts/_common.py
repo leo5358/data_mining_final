@@ -1,4 +1,4 @@
-"""Shared arguments and local artifact paths for the four numbered commands."""
+"""Shared arguments and local artifact paths for the numbered commands."""
 
 import argparse
 import json
@@ -11,15 +11,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))  # Allow "python scripts/01_prepare_data.py" from any directory.
 
 
-def options(description: str, *, prepare: bool = False):
+def options(description: str, *, stage: str = "run"):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--demo", action="store_true", help="使用離線合成資料")
     parser.add_argument("--config", type=Path, default=ROOT / "configs/experiment.yaml")
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
-    if prepare:
+    if stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
     else:
         parser.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
+    if stage == "summary":
+        parser.add_argument("--run-missing", action="store_true", help="先執行缺少的降維實驗")
+    elif stage == "run":
         parser.add_argument("--method", choices=("svd", "rp"), default="svd")
         parser.add_argument("--seed", type=int, help="預設使用設定檔中的第一個種子")
 
@@ -27,7 +30,7 @@ def options(description: str, *, prepare: bool = False):
     args.cfg = cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     args.mode = "demo" if args.demo else "clinc150"
     if args.demo:
-        if prepare and args.download:
+        if stage == "prepare" and args.download:
             parser.error("--demo 和 --download 不能同時使用。")
         cfg["dataset"]["revision"] = "synthetic-v1"
         cfg["dimensions"] = cfg["demo"]["dimensions"]
@@ -37,12 +40,14 @@ def options(description: str, *, prepare: bool = False):
     args.data = args.work_dir / "data"
     args.splits = args.data / "splits" / args.mode
     args.embeddings = args.data / "embeddings" / args.mode
-    if not prepare:
+    if stage != "prepare":
         if args.split not in ["A", *cfg["splits"]["held_out"]]:
             parser.error(f"未知的切分 {args.split}")
+        args.output = args.work_dir / "outputs" / args.mode / args.split
+    if stage == "run":
         if args.seed is None:
             args.seed = cfg["seeds"][0]
-        args.run = args.work_dir / "outputs" / args.mode / args.split / f"{args.method}-{args.seed}"
+        args.run = args.output / f"{args.method}-{args.seed}"
     return args
 
 
@@ -62,7 +67,8 @@ def read_json(path, step):
 def prepared(args):
     manifest = read_json(args.splits / f"{args.split}.json", "01_prepare_data.py")
     if (
-        manifest["revision"] != args.cfg["dataset"]["revision"]
+        manifest["split"] != args.split
+        or manifest["revision"] != args.cfg["dataset"]["revision"]
         or manifest["tfidf"] != args.cfg["tfidf"]
         or manifest["splits"] != args.cfg["splits"]
     ):
