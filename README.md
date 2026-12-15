@@ -4,6 +4,8 @@
 
 目前提供一條可執行的 **TF-IDF 基準流程**，涵蓋資料切分、TruncatedSVD 或 Gaussian Random Projection、語意評估、KMeans 與繪圖。
 
+**[正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.58% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
+
 ## 快速開始
 
 在專案根目錄使用 Python 3.12 建立環境。
@@ -41,11 +43,23 @@ python scripts/04_plot_figures.py --split A --method svd --seed 11
 
 第 1 步同時產生 A 與 B1–B4，並依各組共同評估集抽出 C 子集。正式資料的筆數應與 [計畫第 2 節](PLAN.md#2-資料切分與品質檢查) 一致。第 2–4 步一次處理一組設定，請在三個指令中使用相同的參數。繪圖只需要第 2 步的結果，可略過分群。
 
+### 比較多個種子與臨界維度
+
+完成第 1 步後，可以直接執行下列指令。它會用第 2 步補跑缺少的 SVD 與隨機投影結果，再彙整同一切分的所有種子。第 3、4 步不影響此比較。
+
+```sh
+python scripts/05_summarize.py --split A --run-missing
+```
+
+已備妥結果時，省略 `--run-missing` 即可只讀取各次的 `reduction.json`。若出現失敗紀錄、樣本或參數不一致，請檢查錯誤訊息並用第 2 步重跑指定的方法及種子。程式不會以缺漏的結果估計 `d₉₅`。離線示範可在 `make demo` 後執行 `python scripts/05_summarize.py --demo --run-missing`。
+
+第 5 步在 `outputs/clinc150/A/` 產生 `retention.png` 與 `summary.json`。後者提供平均值、樣本標準差、領域指標差值與 `d₉₅`。每個方法的狀態為 `reached`（達標）、`not_reached`（受測範圍內未達標）或 `undefined`（原始純度為零）。門檻固定為原始 P@15 的 95%。
+
 | 參數 | 用途 |
 |---|---|
 | `--split` | `A` 評估同領域新樣本，`B1` 至 `B4` 各保留三個未見領域 |
-| `--method` | `svd` 使用 TruncatedSVD，`rp` 使用 Gaussian Random Projection |
-| `--seed` | 預設 11，計畫中的種子為 11、23、42 |
+| `--method` | 第 2–4 步可選 `svd` 或 `rp`，第 5 步比較兩者 |
+| `--seed` | 第 2–4 步預設 11，第 5 步讀取設定檔內的所有種子（11、23、42） |
 | `--config` | 改用其他 YAML，預設為 [configs/experiment.yaml](configs/experiment.yaml) |
 | `--work-dir` | 指定 `data/` 與 `outputs/` 的父目錄，預設為專案根目錄 |
 
@@ -58,6 +72,7 @@ python scripts/04_plot_figures.py --split A --method svd --seed 11
 | [reducers.py](src/reducers.py) | 僅用 Train 擬合降維器，投影共同評估集 |
 | [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15，以及意圖中心對領域的 NMI、ARI |
 | [downstream.py](src/downstream.py) | 對單句做 KMeans，輸出 NMI、ARI、Silhouette |
+| [summary.py](src/summary.py) | 驗證不同種子的結果是否可比，彙整分數、相對保留率及臨界維度 |
 
 切分索引與重複清單位於 `data/splits/`，稀疏向量位於 `data/embeddings/`。變更切分或 TF-IDF 設定後需重跑第 1 步。各次結果依資料來源、切分、方法及種子區分，例如下列正式資料輸出。
 
@@ -73,4 +88,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-目前保留單次實驗的原始分數。MiniLM、PCA、UMAP、C 子集幾何指標、A 的 k-NN 分類、多種子彙整及 `d₉₅` 判定仍待實作，優先順序見 [研究計畫](PLAN.md)。
+接下來需加入 MiniLM、PCA、UMAP、C 子集幾何指標及 A 的 k-NN 分類，並完成 B1–B4 的跨領域比較。優先順序見 [研究計畫](PLAN.md)。

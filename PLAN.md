@@ -146,12 +146,14 @@ data_mining_final/
 │   ├── embeddings.py           # 輸入表示、零向量檢查與共同評估集
 │   ├── reducers.py             # Train 擬合、Test 投影
 │   ├── metrics.py              # 近鄰純度、臨界維度、階層與幾何指標
-│   └── downstream.py           # 分群、檢索與計時
+│   ├── downstream.py           # 分群、檢索與計時
+│   └── summary.py              # 多種子彙整與臨界維度
 ├── scripts/
 │   ├── 01_prepare_data.py      # 準備資料與向量，建立並驗證 C 索引
 │   ├── 02_run_reduction.py     # RQ1、RQ2、RQ4
 │   ├── 03_run_downstream.py    # RQ3
-│   └── 04_plot_figures.py      # 曲線、權衡圖與 2D 散佈圖
+│   ├── 04_plot_figures.py      # 單次實驗的語意結構圖
+│   └── 05_summarize.py         # 多種子比較圖與彙整表
 ├── outputs/                    # 各次實驗結果、彙整表與圖
 ├── PLAN.md
 ├── requirements.txt
@@ -164,13 +166,15 @@ data_mining_final/
 
 ### 第 1 週 · 資料與基準（P0）
 
-- [ ] 建立 Python 環境，固定相依套件、模型版本及設定檔。
-- [ ] 檢查標籤映射與重複文字，驗證第 2 節表中的五組筆數、標籤交集、TF-IDF 覆蓋率及 C 索引。
-- [ ] 完成 MiniLM 快取、各切分的 TF-IDF 與 `Original` 分數。用小型人工資料測試排除自身、平手排序與門檻判定。
+- [x] 建立 Python 3.12 環境，固定 TF-IDF 實驗的相依套件與設定檔。
+- [x] 檢查標籤映射與重複文字，驗證第 2 節表中的五組筆數、標籤交集、TF-IDF 覆蓋率及 C 索引。
+- [x] 完成各切分的 TF-IDF 快取，用小型人工資料測試排除自身、平手排序與門檻判定。
+- [ ] 固定 MiniLM 模型版本，完成向量快取與各切分、各輸入表示的 `Original` 分數。
 
 ### 第 2 週 · 同領域壓縮（P0）
 
-- [ ] 完成 A 的 PCA / TruncatedSVD、Random Projection、UMAP 與六個受測維度。
+- [x] 完成 A 的 TF-IDF、TruncatedSVD 與 Random Projection 六個維度、三個種子的[保留率與領域對齊度比較](docs/PROGRESS_AND_PRESENTATION.md)，判定兩方法的 `d₉₅`。
+- [ ] 在 A 上以 MiniLM 向量執行 PCA 和 Random Projection，並為兩種輸入補上 UMAP 實驗。
 - [ ] 產出 RQ1 權衡圖、RQ2 保留曲線及 `d₉₅` 表，附各種子的變異。以原始向量對照自身，確認幾何指標在非退化資料上均為 1。
 
 ### 第 3 週 · 跨領域泛化與主報告（P0）
