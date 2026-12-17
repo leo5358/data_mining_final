@@ -52,3 +52,9 @@ def domain_alignment(x, intents, domains):
     )
     predicted = model.fit_predict(euclidean_distances(centers))
     return {f"domain_{key}": value for key, value in agreement(targets, predicted).items()}
+
+
+def semantic_scores(x, ids, intents, domains, neighbors):
+    scores = neighborhood_purity(x, ids, intents, neighbors)
+    scores.update(domain_alignment(x, intents, domains))
+    return scores

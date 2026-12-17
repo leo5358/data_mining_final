@@ -13,12 +13,13 @@ sys.path.insert(0, str(ROOT))  # Allow "python scripts/01_prepare_data.py" from 
 
 def options(description: str, *, stage: str = "run"):
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--demo", action="store_true", help="使用離線合成資料")
+    demo_help = "使用合成資料，首次仍需取得模型" if stage == "baseline" else "使用離線合成資料"
+    parser.add_argument("--demo", action="store_true", help=demo_help)
     parser.add_argument("--config", type=Path, default=ROOT / "configs/experiment.yaml")
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
     if stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
-    else:
+    elif stage in ("run", "summary"):
         split_options = parser.add_mutually_exclusive_group() if stage == "summary" else parser
         split_options.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
     if stage == "summary":
@@ -42,7 +43,7 @@ def options(description: str, *, stage: str = "run"):
     args.data = args.work_dir / "data"
     args.splits = args.data / "splits" / args.mode
     args.embeddings = args.data / "embeddings" / args.mode
-    if stage != "prepare":
+    if stage in ("run", "summary"):
         if args.split not in ["A", *cfg["splits"]["held_out"]]:
             parser.error(f"未知的切分 {args.split}")
         args.output = args.work_dir / "outputs" / args.mode / args.split
@@ -66,15 +67,20 @@ def read_json(path, step):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def prepared(args):
-    manifest = read_json(args.splits / f"{args.split}.json", "01_prepare_data.py")
+def prepared(args, split=None):
+    from src.embeddings import manifest_key
+
+    split = args.split if split is None else split
+    manifest = read_json(args.splits / f"{split}.json", "01_prepare_data.py")
     if (
-        manifest["split"] != args.split
+        manifest["split"] != split
         or manifest["revision"] != args.cfg["dataset"]["revision"]
         or manifest["tfidf"] != args.cfg["tfidf"]
         or manifest["splits"] != args.cfg["splits"]
     ):
         raise SystemExit("切分或 TF-IDF 設定已更改，請重新執行 01_prepare_data.py。")
+    if manifest.get("key") != manifest_key(manifest):
+        raise SystemExit(f"{split} 的樣本索引雜湊不符，請重新執行 01_prepare_data.py。")
     return manifest, args.embeddings / manifest["key"]
 
 

@@ -2,11 +2,13 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
-目前提供一條可執行的 **TF-IDF 基準流程**，涵蓋資料切分、TruncatedSVD 或 Gaussian Random Projection、語意評估、KMeans 與繪圖。
+目前提供可執行的 **TF-IDF 基準流程**，涵蓋資料切分、TruncatedSVD 或 Gaussian Random Projection、語意評估、KMeans 與繪圖。**MiniLM** 已完成向量快取及未降維的語意評估。
 
 **[正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.58% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
 
 **[B1–B4 的跨領域 TF-IDF 結果](docs/TFIDF_CROSS_DOMAIN.md)**　涵蓋四組留出領域、逐組原始分數、保留率與領域對齊度的變化。
+
+**[MiniLM 未降維基準](docs/MINILM_BASELINE.md)**　涵蓋 A 和 B1–B4，並比較共同評估集與完整 Test。
 
 ## 快速開始
 
@@ -65,6 +67,16 @@ python scripts/05_summarize.py --cross-domain --run-missing
 
 此指令會保留 B1–B4 各自的彙整，並在 `outputs/clinc150/cross-domain/` 產生總表 `summary.json` 和比較圖 `retention.png`。先以每組自身的原始分數計算 P@15 保留率、領域 NMI 與 ARI 差值，再將各組結果等權平均。`d₉₅` 逐組列出。若任一組原始 P@15 為零，該方法各維度的等權平均保留率記為 `null`。
 
+### 重現 MiniLM 未降維基準
+
+```sh
+python -m pip install -r requirements-minilm.txt
+python scripts/01_prepare_data.py --download
+python scripts/06_run_minilm.py
+```
+
+第 6 步評估全部五組切分，將分數寫入 `outputs/clinc150/minilm/original.json`。第一次依設定下載模型並核對 SHA-256。所有句子的 384 維 L2 正規化向量會快取在 `data/embeddings/clinc150/minilm/`，之後可離線跨切分重用。向量依樣本 ID 對齊，`common` 使用第 1 步的評估集，`full_test` 使用未排除零向量樣本前的完整 Test。若已完成第 1 步，可直接執行第 6 步。
+
 | 參數 | 用途 |
 |---|---|
 | `--split` | `A` 評估同領域新樣本，`B1` 至 `B4` 各保留三個未見領域 |
@@ -80,6 +92,7 @@ python scripts/05_summarize.py --cross-domain --run-missing
 |---|---|
 | [data_loader.py](src/data_loader.py) | 版本檢查、排除 OOS、同文檢查、分層抽樣與跨領域切分 |
 | [embeddings.py](src/embeddings.py) | 僅用 Train 擬合 TF-IDF，記錄 Test 零向量與共同評估 ID |
+| [minilm.py](src/minilm.py) | 以固定版本的 MiniLM 編碼並驗證跨切分向量快取 |
 | [reducers.py](src/reducers.py) | 僅用 Train 擬合降維器，投影共同評估集 |
 | [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15，以及意圖中心對領域的 NMI、ARI |
 | [downstream.py](src/downstream.py) | 對單句做 KMeans，輸出 NMI、ARI、Silhouette |
@@ -99,4 +112,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-接下來需加入 MiniLM、PCA、UMAP、C 子集幾何指標及 A 的 k-NN 分類，並補齊 B1–B4 的 MiniLM、UMAP 與幾何結果。優先順序見 [研究計畫](PLAN.md)。
+接下來需完成 MiniLM 的 PCA 與隨機投影比較，加入 UMAP、C 子集幾何指標及 A 的 k-NN 分類。優先順序見 [研究計畫](PLAN.md)。

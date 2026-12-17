@@ -5,7 +5,7 @@ import sklearn
 from _common import options, prepared, write_json
 from scipy.sparse import load_npz
 
-from src.metrics import domain_alignment, neighborhood_purity
+from src.metrics import semantic_scores
 from src.reducers import project
 
 
@@ -29,8 +29,7 @@ def main():
     }
 
     def evaluate(name, x):
-        scores = neighborhood_purity(x, meta["common_ids"], meta["intents"], report["neighbors"])
-        scores.update(domain_alignment(x, meta["intents"], meta["domains"]))
+        scores = semantic_scores(x, meta["common_ids"], meta["intents"], meta["domains"], report["neighbors"])
         report["scores"][name] = scores
         print(f"{name:>8}", " ".join(f"{k}={v:.4f}" for k, v in scores.items()), flush=True)
 

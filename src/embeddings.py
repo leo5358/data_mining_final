@@ -10,6 +10,11 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from .data_loader import Sample, stratified_ids
 
 
+def manifest_key(manifest):
+    content = {key: value for key, value in manifest.items() if key not in ("key", "split", "splits")}
+    return sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+
+
 def prepare_tfidf(train: list[Sample], test: list[Sample], cfg: dict):
     options = dict(cfg["tfidf"])
     options["ngram_range"] = tuple(options["ngram_range"])
@@ -39,5 +44,5 @@ def prepare_tfidf(train: list[Sample], test: list[Sample], cfg: dict):
         "intents": [r.intent for r in common],
         "domains": [r.domain for r in common],
     }
-    manifest["key"] = sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+    manifest["key"] = manifest_key(manifest)
     return train_x, test_x[keep], manifest

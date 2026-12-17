@@ -144,6 +144,7 @@ data_mining_final/
 ├── src/
 │   ├── data_loader.py          # A、B1–B4 切分與重複檢查
 │   ├── embeddings.py           # 輸入表示、零向量檢查與共同評估集
+│   ├── minilm.py               # 固定版本的 MiniLM 編碼與向量快取
 │   ├── reducers.py             # Train 擬合、Test 投影
 │   ├── metrics.py              # 近鄰純度、臨界維度、階層與幾何指標
 │   ├── downstream.py           # 分群、檢索與計時
@@ -153,7 +154,8 @@ data_mining_final/
 │   ├── 02_run_reduction.py     # RQ1、RQ2、RQ4
 │   ├── 03_run_downstream.py    # RQ3
 │   ├── 04_plot_figures.py      # 單次實驗的語意結構圖
-│   └── 05_summarize.py         # 多種子比較圖與彙整表
+│   ├── 05_summarize.py         # 多種子比較圖與彙整表
+│   └── 06_run_minilm.py        # MiniLM 向量快取及 Original 基準
 ├── outputs/                    # 各次實驗結果、彙整表與圖
 ├── PLAN.md
 ├── requirements.txt
@@ -169,7 +171,7 @@ data_mining_final/
 - [x] 建立 Python 3.12 環境，固定 TF-IDF 實驗的相依套件與設定檔。
 - [x] 檢查標籤映射與重複文字，驗證第 2 節表中的五組筆數、標籤交集、TF-IDF 覆蓋率及 C 索引。
 - [x] 完成各切分的 TF-IDF 快取，用小型人工資料測試排除自身、平手排序與門檻判定。
-- [ ] 固定 MiniLM 模型版本，完成向量快取與各切分、各輸入表示的 `Original` 分數。
+- [x] 固定 MiniLM 模型版本，完成向量快取與各切分、各輸入表示的 `Original` 分數。MiniLM 另有完整 Test 對照。[MiniLM 基準結果](docs/MINILM_BASELINE.md)
 
 ### 第 2 週 · 同領域壓縮（P0）
 
@@ -180,7 +182,7 @@ data_mining_final/
 ### 第 3 週 · 跨領域泛化與主報告（P0）
 
 - [x] 完成 B1–B4 的 [TF-IDF 基準比較](docs/TFIDF_CROSS_DOMAIN.md)，逐組列出覆蓋率、P@15 保留率、領域對齊度與 `d₉₅`，另報四組等權平均。
-- [ ] 補齊 B1–B4 的 MiniLM、UMAP 與 C 子集幾何指標，另列完整 Test 的 MiniLM 對照。
+- [ ] 補齊 B1–B4 的 MiniLM 降維、UMAP 與 C 子集幾何指標。
 - [ ] 整理 RQ1、RQ2、RQ4 結論、限制、圖表與重現指令。若僅有三週，於此完成核心報告，將未執行的 RQ3 標註為後續工作。
 
 ### 第 4 週 · 下游驗證及延伸（P1 / P2）
