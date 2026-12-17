@@ -19,8 +19,10 @@ def options(description: str, *, stage: str = "run"):
     if stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
     else:
-        parser.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
+        split_options = parser.add_mutually_exclusive_group() if stage == "summary" else parser
+        split_options.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
     if stage == "summary":
+        split_options.add_argument("--cross-domain", action="store_true", help="彙整各留出領域組及其等權平均")
         parser.add_argument("--run-missing", action="store_true", help="先執行缺少的降維實驗")
     elif stage == "run":
         parser.add_argument("--method", choices=("svd", "rp"), default="svd")

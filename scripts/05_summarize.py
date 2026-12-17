@@ -1,15 +1,16 @@
-"""彙整單一切分的全部 TF-IDF 種子，計算 d95 並繪製比較圖。"""
+"""彙整 TF-IDF 多種子實驗，計算各切分的 d95 並比較留出領域。"""
 
 import json
 import subprocess
 import sys
+from argparse import Namespace
 from pathlib import Path
 
 from _common import options, prepared, write_json
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
-from src.summary import METHODS, summarize
+from src.summary import METHODS, summarize, summarize_held_out
 
 
 def collect(args):
@@ -127,15 +128,66 @@ def plot_summary(report, path, demo):
     fig.savefig(path)
 
 
-def main():
-    args = options(__doc__, stage="summary")
+def plot_held_out(report, path, demo):
+    dims = sorted(report["dimensions"])
+    dataset = "Synthetic demo" if demo else "CLINC150"
+    fig = Figure(figsize=(12, 8), dpi=160, facecolor="#fafbf9")
+    fig.subplots_adjust(left=0.085, right=0.96, bottom=0.16, top=0.81, hspace=0.44, wspace=0.28)
+    fig.text(0.07, 0.93, f"{dataset}   /   TF-IDF", weight="bold", fontsize=11, color="#19665e")
+    fig.text(0.07, 0.87, "Generalization to held-out domains", weight="bold", fontsize=24, color="#142f40")
+    axes = fig.subplots(len(METHODS), 2, sharex=True, sharey="col")
+    colors = ("#00796d", "#bb562a", "#4a6bb5", "#9a4a78")
+    for (method, name), (left, right) in zip(METHODS.items(), axes, strict=True):
+        for ax, heading, key, reference in [
+            (left, "P@15 relative to original", "retention", report["threshold"]),
+            (right, "Change in domain NMI", "domain_nmi_delta", 0),
+        ]:
+            ax.set_title(f"{name} · {heading}", loc="left", fontsize=11, color="#142f40")
+            ax.set_xscale("log", base=2)
+            ax.set_xticks(dims, labels=dims)
+            ax.spines[:].set_visible(False)
+            ax.tick_params(length=0, pad=5, colors="#415b6a")
+            ax.grid(axis="y", color="#e4e9e7")
+            ax.axhline(reference, color="#687c87", lw=1, ls="--")
+
+            for index, (split, summary) in enumerate(report["splits"].items()):
+                rows = summary["methods"][method]["by_dimension"]
+                if ax is left:
+                    values = [rows[str(d)]["retention"] for d in dims]
+                    values = [v["mean"] if v is not None else None for v in values]
+                else:
+                    values = [rows[str(d)]["domain_nmi"]["delta"] for d in dims]
+                ax.plot(dims, values, color=colors[index % len(colors)], lw=1.4, label=split)
+
+            rows = report["equal_weight_mean"]["by_method"][method]
+            ax.plot(dims, [rows[str(d)][key] for d in dims], color="#142f40", marker="o",
+                    lw=2.3, markersize=4, label="Equal-weight mean")
+            if ax is left:
+                ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    for ax in axes[-1]:
+        ax.set_xlabel("Dimensions", color="#415b6a")
+    fig.legend(*axes[0, 1].get_legend_handles_labels(), loc="lower left",
+               bbox_to_anchor=(0.065, 0.062), frameon=False, ncol=min(5, len(report["splits"]) + 1))
+    fig.text(
+        0.07, 0.04,
+        f"Dashed lines mark {report['threshold']:.0%} retention and zero change from the original NMI.",
+        color="#415b6a", fontsize=10,
+    )
+    fig.savefig(path)
+
+
+def summarize_split(args):
     manifest, _ = prepared(args)
     try:
         report = summarize(collect(args), manifest, args.cfg)
     except (ValueError, subprocess.CalledProcessError) as error:
-        raise SystemExit(f"未產生彙整，{error}") from error
+        raise SystemExit(f"{args.split} 未產生彙整，{error}") from error
     write_json(args.output / "summary.json", report)
     plot_summary(report, args.output / "retention.png", args.demo)
+    return report
+
+
+def print_summary(report, args):
     print(
         f"{args.mode} / {args.split} | n={report['n']} | 原始 P@15={report['original']['purity@15']:.2%}"
     )
@@ -154,6 +206,30 @@ def main():
         print(f"{method}: d95 = {label.get(result['status'], result['d95'])}")
     print(args.output / "summary.json")
     print(args.output / "retention.png")
+
+
+def main():
+    args = options(__doc__, stage="summary")
+    if not args.cross_domain:
+        print_summary(summarize_split(args), args)
+        return
+
+    held_out = args.cfg["splits"]["held_out"]
+    root = args.output.parent
+    splits = {}
+    for split in held_out:
+        split_args = Namespace(**{**vars(args), "split": split, "output": root / split})
+        splits[split] = summarize_split(split_args)
+        print_summary(splits[split], split_args)
+    try:
+        report = summarize_held_out(splits, held_out)
+    except ValueError as error:
+        raise SystemExit(f"未產生跨領域彙整，{error}") from error
+    output = root / "cross-domain"
+    write_json(output / "summary.json", report)
+    plot_held_out(report, output / "retention.png", args.demo)
+    print(output / "summary.json")
+    print(output / "retention.png")
 
 
 if __name__ == "__main__":

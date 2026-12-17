@@ -6,6 +6,8 @@
 
 **[正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.58% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
 
+**[B1–B4 的跨領域 TF-IDF 結果](docs/TFIDF_CROSS_DOMAIN.md)**　涵蓋四組留出領域、逐組原始分數、保留率與領域對齊度的變化。
+
 ## 快速開始
 
 在專案根目錄使用 Python 3.12 建立環境。
@@ -55,9 +57,18 @@ python scripts/05_summarize.py --split A --run-missing
 
 第 5 步在 `outputs/clinc150/A/` 產生 `retention.png` 與 `summary.json`。後者提供平均值、樣本標準差、領域指標差值與 `d₉₅`。每個方法的狀態為 `reached`（達標）、`not_reached`（受測範圍內未達標）或 `undefined`（原始純度為零）。門檻固定為原始 P@15 的 95%。
 
+### 比較未見領域
+
+```sh
+python scripts/05_summarize.py --cross-domain --run-missing
+```
+
+此指令會保留 B1–B4 各自的彙整，並在 `outputs/clinc150/cross-domain/` 產生總表 `summary.json` 和比較圖 `retention.png`。先以每組自身的原始分數計算 P@15 保留率、領域 NMI 與 ARI 差值，再將各組結果等權平均。`d₉₅` 逐組列出。若任一組原始 P@15 為零，該方法各維度的等權平均保留率記為 `null`。
+
 | 參數 | 用途 |
 |---|---|
 | `--split` | `A` 評估同領域新樣本，`B1` 至 `B4` 各保留三個未見領域 |
+| `--cross-domain` | 第 5 步一次比較 B1–B4，與 `--split` 擇一 |
 | `--method` | 第 2–4 步可選 `svd` 或 `rp`，第 5 步比較兩者 |
 | `--seed` | 第 2–4 步預設 11，第 5 步讀取設定檔內的所有種子（11、23、42） |
 | `--config` | 改用其他 YAML，預設為 [configs/experiment.yaml](configs/experiment.yaml) |
@@ -72,7 +83,7 @@ python scripts/05_summarize.py --split A --run-missing
 | [reducers.py](src/reducers.py) | 僅用 Train 擬合降維器，投影共同評估集 |
 | [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15，以及意圖中心對領域的 NMI、ARI |
 | [downstream.py](src/downstream.py) | 對單句做 KMeans，輸出 NMI、ARI、Silhouette |
-| [summary.py](src/summary.py) | 驗證不同種子的結果是否可比，彙整分數、相對保留率及臨界維度 |
+| [summary.py](src/summary.py) | 驗證不同種子的結果是否可比，彙整分數、保留率、臨界維度與留出組的等權平均 |
 
 切分索引與重複清單位於 `data/splits/`，稀疏向量位於 `data/embeddings/`。變更切分或 TF-IDF 設定後需重跑第 1 步。各次結果依資料來源、切分、方法及種子區分，例如下列正式資料輸出。
 
@@ -88,4 +99,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-接下來需加入 MiniLM、PCA、UMAP、C 子集幾何指標及 A 的 k-NN 分類，並完成 B1–B4 的跨領域比較。優先順序見 [研究計畫](PLAN.md)。
+接下來需加入 MiniLM、PCA、UMAP、C 子集幾何指標及 A 的 k-NN 分類，並補齊 B1–B4 的 MiniLM、UMAP 與幾何結果。優先順序見 [研究計畫](PLAN.md)。

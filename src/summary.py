@@ -1,4 +1,4 @@
-"""Combine repeated TF-IDF runs for a single split (PLAN.md sections 4.3 and 5.1)."""
+"""Combine repeated TF-IDF runs and compare held-out split results."""
 
 from math import isfinite
 from statistics import mean, stdev
@@ -98,5 +98,42 @@ def summarize(reports, manifest, cfg):
         "methods": {
             method: summarize_method([reports[f"{method}-{s}"] for s in seeds], dims, original)
             for method in METHODS
+        },
+    }
+
+
+def summarize_held_out(splits, held_out):
+    """Average changes from each split's own original space with equal split weights."""
+    if not held_out or set(splits) != set(held_out):
+        raise ValueError("跨領域彙整需要設定檔中所有留出組的結果。")
+    first = next(iter(splits.values()))
+    settings = {field: first[field] for field in (
+        "revision", "tfidf", "sklearn", "dimensions", "neighbors", "seeds", "threshold"
+    )}
+    for split, report in splits.items():
+        for field, value in settings.items():
+            if report[field] != value:
+                raise ValueError(f"{split} 的 {field} 與其他留出組不一致。")
+
+    by_method = {}
+    for method in METHODS:
+        by_dimension = {}
+        for dimension in map(str, sorted(settings["dimensions"])):
+            rows = [report["methods"][method]["by_dimension"][dimension] for report in splits.values()]
+            by_dimension[dimension] = {
+                "retention": mean(row["retention"]["mean"] for row in rows)
+                if all(row["retention"] is not None for row in rows) else None,
+                "domain_nmi_delta": mean(row["domain_nmi"]["delta"] for row in rows),
+                "domain_ari_delta": mean(row["domain_ari"]["delta"] for row in rows),
+            }
+        by_method[method] = by_dimension
+
+    return {
+        **settings,
+        "held_out_domains": held_out,
+        "splits": splits,
+        "equal_weight_mean": {
+            "coverage": mean(report["coverage"] for report in splits.values()),
+            "by_method": by_method,
         },
     }

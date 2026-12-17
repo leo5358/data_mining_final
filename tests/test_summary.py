@@ -7,10 +7,11 @@ import tempfile
 import unittest
 from math import sqrt
 from pathlib import Path
+from statistics import mean
 
 import yaml
 
-from src.summary import summarize
+from src.summary import summarize, summarize_held_out
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -123,6 +124,28 @@ class SummaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "seeds"):
             self.summarize()
 
+    def test_held_out_average_weights_splits_equally_and_preserves_undefined_values(self):
+        groups = {"B1": ["one"], "B2": ["two"]}
+        summaries = {}
+        manifests = {}
+        for split, n, baseline in [("B1", 20, 0.8), ("B2", 30, 0.4)]:
+            manifests[split] = {**self.manifest, "split": split, "common_ids": list(range(n))}
+            for run in self.reports.values():
+                run.update(split=split, n=n)
+                run["scores"]["original"]["purity@15"] = baseline
+            summaries[split] = summarize(self.reports, manifests[split], self.cfg)
+        report = summarize_held_out(summaries, groups)
+        point = report["equal_weight_mean"]["by_method"]["svd"]["8"]
+        self.assertAlmostEqual(point["retention"], mean([0.76 / 0.8, 0.76 / 0.4]))
+
+        for run in self.reports.values():
+            run["scores"]["original"]["purity@15"] = 0
+        summaries["B2"] = summarize(self.reports, manifests["B2"], self.cfg)
+        report = summarize_held_out(summaries, groups)
+        point = report["equal_weight_mean"]["by_method"]["svd"]["8"]
+        self.assertIsNone(point["retention"])
+        self.assertEqual(point["domain_nmi_delta"], 0)
+
 
 class SummaryCommandTests(unittest.TestCase):
     def test_run_missing_then_reuse_existing_reports(self):
@@ -169,6 +192,15 @@ class SummaryCommandTests(unittest.TestCase):
             old_time = path.stat().st_mtime_ns
             run(step, "--split", "B2", "--run-missing")
             self.assertEqual(old_time, path.stat().st_mtime_ns)
+
+            run(step, "--cross-domain", "--run-missing")
+            self.assertEqual(old_time, path.stat().st_mtime_ns)
+            cross = root / "outputs/demo/cross-domain"
+            grouped = json.loads((cross / "summary.json").read_text())
+            self.assertEqual(set(grouped["splits"]), {"B1", "B2", "B3", "B4"})
+            self.assertEqual(grouped["splits"]["B2"], report)
+            self.assertTrue((cross / "retention.png").read_bytes().startswith(b"\x89PNG"))
+
             path.write_text('{"status": "failed"}')
             rejected = run(step, "--split", "B2", "--run-missing", check=False)
             self.assertNotEqual(rejected.returncode, 0)
