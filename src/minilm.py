@@ -5,6 +5,7 @@ from hashlib import file_digest, sha256
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 from urllib.request import urlopen
 from zipfile import BadZipFile
 
@@ -117,3 +118,42 @@ def cached_embeddings(rows, dataset_revision, config, directory, model_directory
         np.savez(pending, ids=ids, vectors=vectors, runtime=json.dumps(runtime))
         pending.replace(path)
     return vectors, key, runtime
+
+
+class EvaluationSet(NamedTuple):
+    ids: list[str]
+    indices: list[int]
+    intents: list[str]
+    domains: list[str]
+
+
+def evaluation_sets(manifest, row_index, rows):
+    """Align train and both evaluation sets with the shared MiniLM matrix."""
+    test_ids = manifest["test_ids"]
+    common_ids = manifest["common_ids"]
+    test, common = set(test_ids), set(common_ids)
+    if len(test) != len(test_ids) or len(common) != len(common_ids) or not common.issubset(test):
+        raise ValueError(f"{manifest['split']} 的共同評估集與 Test ID 不一致。")
+
+    train_ids = manifest["train_ids"]
+    if not train_ids or len(set(train_ids)) != len(train_ids) or test.intersection(train_ids):
+        raise ValueError(f"{manifest['split']} 的 Train ID 為空、重複或與 Test 重疊。")
+
+    def aligned(ids):
+        indices = [row_index[sample_id] for sample_id in ids]
+        intents = [rows[i].intent for i in indices]
+        domains = [rows[i].domain for i in indices]
+        return EvaluationSet(ids, indices, intents, domains)
+
+    try:
+        train = [row_index[sample_id] for sample_id in train_ids]
+        full = aligned(test_ids)
+        shared = aligned(common_ids)
+    except KeyError as error:
+        raise ValueError(f"{manifest['split']} 包含資料集沒有的樣本 ID {error}。") from error
+    if shared.intents != manifest["intents"] or shared.domains != manifest["domains"]:
+        raise ValueError(f"{manifest['split']} 的共同評估集標籤與資料集不一致。")
+    test_keys = {rows[i].text_key for i in full.indices}
+    if any(rows[i].text_key in test_keys for i in train):
+        raise ValueError(f"{manifest['split']} 的 Train 與 Test 有重複文字。")
+    return train, {"common": shared, "full_test": full}

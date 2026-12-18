@@ -1,10 +1,20 @@
-"""Combine repeated TF-IDF runs and compare held-out split results."""
+"""Combine repeated reduction runs and compare held-out split results."""
 
 from math import isfinite
 from statistics import mean, stdev
 
-METHODS = {"svd": "Truncated SVD", "rp": "Gaussian random projection"}
+REPRESENTATIONS = {"tfidf": "TF-IDF", "minilm": "MiniLM"}
+METHODS = {"svd": "Truncated SVD", "rp": "Gaussian random projection", "pca": "PCA"}
+COMPARISONS = {"tfidf": ("svd", "rp"), "minilm": ("pca", "rp")}
 THRESHOLD = 0.95
+
+
+def run_label(method, seed):
+    return method if seed is None else f"{method}-{seed}"
+
+
+def method_seeds(representation, seeds):
+    return {m: [None] if m == "pca" else seeds for m in COMPARISONS[representation]}
 
 
 def describe(values):
@@ -39,7 +49,45 @@ def summarize_method(runs, dimensions, original):
     }
 
 
-def summarize(reports, manifest, cfg):
+def run_settings(manifest, cfg, representation):
+    settings = {
+        "key": manifest["key"],
+        "revision": manifest["revision"],
+        "split": manifest["split"],
+        "n": len(manifest["common_ids"]),
+        "dimensions": cfg["dimensions"],
+        "neighbors": cfg["neighbors"],
+        "status": "complete",
+        "representation": representation,
+    }
+    if representation == "minilm":
+        settings["minilm"] = cfg["minilm"]
+    return settings
+
+
+def validate_run(run, expected, method, seed):
+    label = run_label(method, seed)
+    if not isinstance(run, dict):
+        raise ValueError(f"缺少 {label}，請使用 --run-missing 補跑。")
+    # Older TF-IDF runs predate the representation field.
+    actual = {"representation": "tfidf", **run}
+    for field, value in {**expected, "method": method, "seed": seed}.items():
+        if field not in actual or actual[field] != value:
+            raise ValueError(f"{label} 的 {field} 不符，請檢查或重跑該次實驗。")
+    if not run.get("sklearn"):
+        raise ValueError(f"{label} 缺少 scikit-learn 版本。")
+    metadata = {"sklearn": run["sklearn"]}
+    if expected["representation"] == "minilm":
+        runtime = run.get("embedding_runtime")
+        if not run.get("embedding_key") or not isinstance(runtime, dict) or not all(
+            runtime.get(k) for k in ("onnxruntime", "tokenizers")
+        ):
+            raise ValueError(f"{label} 缺少 MiniLM 快取鍵或版本資料。")
+        metadata.update(embedding_key=run["embedding_key"], embedding_runtime=runtime)
+    return metadata
+
+
+def summarize(reports, manifest, cfg, representation="tfidf"):
     """Require complete, comparable runs before reporting a threshold."""
     seeds, dims = cfg["seeds"], cfg["dimensions"]
     for name, values in (("seeds", seeds), ("dimensions", dims)):
@@ -48,29 +96,17 @@ def summarize(reports, manifest, cfg):
     if 15 not in cfg["neighbors"]:
         raise ValueError("計算 d95 需要在 neighbors 中設定 15。")
 
-    expected = {
-        "key": manifest["key"],
-        "revision": manifest["revision"],
-        "split": manifest["split"],
-        "n": len(manifest["common_ids"]),
-        "dimensions": dims,
-        "neighbors": cfg["neighbors"],
-        "status": "complete",
-    }
+    if any(type(seed) is not int or not 0 <= seed < 2**32 for seed in seeds):
+        raise ValueError("seeds 必須是有效的隨機種子。")
+    expected = run_settings(manifest, cfg, representation)
     metrics = [f"purity@{k}" for k in cfg["neighbors"]] + ["domain_nmi", "domain_ari"]
     original = None
-    for method in METHODS:
-        for seed in seeds:
-            label = f"{method}-{seed}"
+    plan = method_seeds(representation, seeds)
+    for method, runs in plan.items():
+        for seed in runs:
+            label = run_label(method, seed)
             run = reports.get(label)
-            if not isinstance(run, dict):
-                raise ValueError(f"缺少 {label}，請使用 --run-missing 補跑。")
-            for field, value in {**expected, "method": method, "seed": seed}.items():
-                if run.get(field) != value:
-                    raise ValueError(f"{label} 的 {field} 不符，請檢查或重跑該次實驗。")
-            if not run.get("sklearn"):
-                raise ValueError(f"{label} 缺少 scikit-learn 版本。")
-            expected["sklearn"] = run["sklearn"]
+            expected.update(validate_run(run, expected, method, seed))
             scores = run.get("scores", {})
             for dimension in ["original", *map(str, dims)]:
                 row = scores.get(dimension) if isinstance(scores, dict) else None
@@ -96,8 +132,8 @@ def summarize(reports, manifest, cfg):
         "threshold": THRESHOLD,
         "original": original,
         "methods": {
-            method: summarize_method([reports[f"{method}-{s}"] for s in seeds], dims, original)
-            for method in METHODS
+            method: summarize_method([reports[run_label(method, s)] for s in runs], dims, original)
+            for method, runs in plan.items()
         },
     }
 
@@ -107,16 +143,19 @@ def summarize_held_out(splits, held_out):
     if not held_out or set(splits) != set(held_out):
         raise ValueError("跨領域彙整需要設定檔中所有留出組的結果。")
     first = next(iter(splits.values()))
-    settings = {field: first[field] for field in (
-        "revision", "tfidf", "sklearn", "dimensions", "neighbors", "seeds", "threshold"
-    )}
+    fields = [
+        "revision", "tfidf", "sklearn", "dimensions", "neighbors", "seeds", "threshold", "representation"
+    ]
+    if first["representation"] == "minilm":
+        fields.extend(["minilm", "embedding_key", "embedding_runtime"])
+    settings = {field: first[field] for field in fields}
     for split, report in splits.items():
         for field, value in settings.items():
-            if report[field] != value:
+            if report.get(field) != value:
                 raise ValueError(f"{split} 的 {field} 與其他留出組不一致。")
 
     by_method = {}
-    for method in METHODS:
+    for method in COMPARISONS[first["representation"]]:
         by_dimension = {}
         for dimension in map(str, sorted(settings["dimensions"])):
             rows = [report["methods"][method]["by_dimension"][dimension] for report in splits.values()]

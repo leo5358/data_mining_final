@@ -3,6 +3,8 @@
 from _common import completed, options
 from matplotlib.figure import Figure
 
+from src.summary import METHODS, REPRESENTATIONS
+
 
 def main():
     args = options(__doc__)
@@ -10,7 +12,10 @@ def main():
     scores = report["scores"]
     dims = sorted(report["dimensions"])
     dataset = "Synthetic demo" if args.demo else "CLINC150"
-    method = {"svd": "Truncated SVD", "rp": "Gaussian random projection"}[args.method]
+    representation = REPRESENTATIONS[args.representation]
+    method = METHODS[args.method]
+    if args.seed is not None:
+        method += f"   /   seed {args.seed}"
 
     fig = Figure(figsize=(10, 4.8), dpi=144)
     fig.subplots_adjust(left=0.07, right=0.97, bottom=0.2, top=0.68, wspace=0.25)
@@ -25,7 +30,7 @@ def main():
     fig.text(
         0.07,
         0.83,
-        f"TF-IDF   /   {method}   /   seed {args.seed}   /   {report['n']:,} test samples",
+        f"{representation}   /   {method}   /   {report['n']:,} test samples",
         color="#506274",
         fontsize=10,
     )
@@ -66,7 +71,7 @@ def main():
     fig.text(
         0.07,
         0.035,
-        "Dashed lines show each metric on the original TF-IDF vectors.",
+        f"Dashed lines show each metric on the original {representation} vectors.",
         fontsize=9,
         color="#506274",
     )

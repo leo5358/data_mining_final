@@ -1,4 +1,4 @@
-"""彙整 TF-IDF 多種子實驗，計算各切分的 d95 並比較留出領域。"""
+"""彙整降維實驗，計算各切分的 d95 並比較留出領域。"""
 
 import json
 import subprocess
@@ -10,14 +10,14 @@ from _common import options, prepared, write_json
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
-from src.summary import METHODS, summarize, summarize_held_out
+from src.summary import METHODS, REPRESENTATIONS, method_seeds, run_label, summarize, summarize_held_out
 
 
 def collect(args):
     reports = {}
-    for method in METHODS:
-        for seed in args.cfg["seeds"]:
-            label = f"{method}-{seed}"
+    for method, seeds in method_seeds(args.representation, args.cfg["seeds"]).items():
+        for seed in seeds:
+            label = run_label(method, seed)
             path = args.output / label / "reduction.json"
             if not path.exists() and args.run_missing:
                 command = [
@@ -31,9 +31,11 @@ def collect(args):
                     args.split,
                     "--method",
                     method,
-                    "--seed",
-                    str(seed),
+                    "--representation",
+                    args.representation,
                 ]
+                if seed is not None:
+                    command.extend(["--seed", str(seed)])
                 if args.demo:
                     command.append("--demo")
                 subprocess.run(command, check=True)
@@ -53,7 +55,7 @@ def plot_summary(report, path, demo):
     fig.text(
         0.06,
         0.91,
-        f"{dataset}   /   SETTING {report['split']}   /   TF-IDF",
+        f"{dataset}   /   SETTING {report['split']}   /   {REPRESENTATIONS[report['representation']]}",
         weight="bold",
         fontsize=11,
         color="#19665e",
@@ -66,10 +68,11 @@ def plot_summary(report, path, demo):
         weight="bold",
         color="#142f40",
     )
+    seed_label = "PCA once, RP seeds" if "pca" in report["methods"] else "Seeds"
     fig.text(
         0.06,
         0.77,
-        f"{report['n']:,} test samples   ·   Seeds {', '.join(map(str, report['seeds']))}"
+        f"{report['n']:,} test samples   ·   {seed_label} {', '.join(map(str, report['seeds']))}"
         f"   ·   Original P@15 = {report['original']['purity@15']:.2%}",
         color="#415b6a",
         fontsize=11,
@@ -92,13 +95,15 @@ def plot_summary(report, path, demo):
             ax.text(0.5, 0.5, "Undefined (original P@15 = 0)", ha="center", transform=ax.transAxes)
             continue
         ref = report["threshold"] if ax is left else report["original"][metric]
-        for method, color, marker in [("svd", "#006f68", "o"), ("rp", "#b24924", "s")]:
+        for method, (color, marker) in zip(
+            report["methods"], [("#006f68", "o"), ("#b24924", "s")], strict=True
+        ):
             rows = report["methods"][method]["by_dimension"]
             values = [rows[str(d)][metric] for d in dims]
             ax.errorbar(
                 dims,
                 [v["mean"] for v in values],
-                yerr=[v["sd"] for v in values] if len(report["seeds"]) > 1 else None,
+                yerr=[v["sd"] for v in values] if values[0]["sd"] is not None else None,
                 label=METHODS[method],
                 marker=marker,
                 color=color,
@@ -133,11 +138,13 @@ def plot_held_out(report, path, demo):
     dataset = "Synthetic demo" if demo else "CLINC150"
     fig = Figure(figsize=(12, 8), dpi=160, facecolor="#fafbf9")
     fig.subplots_adjust(left=0.085, right=0.96, bottom=0.16, top=0.81, hspace=0.44, wspace=0.28)
-    fig.text(0.07, 0.93, f"{dataset}   /   TF-IDF", weight="bold", fontsize=11, color="#19665e")
+    fig.text(0.07, 0.93, f"{dataset}   /   {REPRESENTATIONS[report['representation']]}", weight="bold", fontsize=11, color="#19665e")
     fig.text(0.07, 0.87, "Generalization to held-out domains", weight="bold", fontsize=24, color="#142f40")
-    axes = fig.subplots(len(METHODS), 2, sharex=True, sharey="col")
+    methods = report["equal_weight_mean"]["by_method"]
+    axes = fig.subplots(len(methods), 2, sharex=True, sharey="col")
     colors = ("#00796d", "#bb562a", "#4a6bb5", "#9a4a78")
-    for (method, name), (left, right) in zip(METHODS.items(), axes, strict=True):
+    for method, (left, right) in zip(methods, axes, strict=True):
+        name = METHODS[method]
         for ax, heading, key, reference in [
             (left, "P@15 relative to original", "retention", report["threshold"]),
             (right, "Change in domain NMI", "domain_nmi_delta", 0),
@@ -179,7 +186,7 @@ def plot_held_out(report, path, demo):
 def summarize_split(args):
     manifest, _ = prepared(args)
     try:
-        report = summarize(collect(args), manifest, args.cfg)
+        report = summarize(collect(args), manifest, args.cfg, args.representation)
     except (ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"{args.split} 未產生彙整，{error}") from error
     write_json(args.output / "summary.json", report)
@@ -189,17 +196,19 @@ def summarize_split(args):
 
 def print_summary(report, args):
     print(
-        f"{args.mode} / {args.split} | n={report['n']} | 原始 P@15={report['original']['purity@15']:.2%}"
+        f"{args.mode} / {args.representation} / {args.split} | n={report['n']} | 原始 P@15={report['original']['purity@15']:.2%}"
     )
-    print("    d    SVD retention    RP retention    SVD NMI    RP NMI")
+    linear, random = report["methods"]
+    name = linear.upper()
+    print(f"    d    {name} retention    RP retention    {name} NMI    RP NMI")
     for d in sorted(report["dimensions"]):
-        svd, rp = (report["methods"][method]["by_dimension"][str(d)] for method in ("svd", "rp"))
+        first, rp = (report["methods"][method]["by_dimension"][str(d)] for method in (linear, random))
         ratios = [
-            f"{row['retention']['mean']:.2%}" if row["retention"] else "N/A" for row in (svd, rp)
+            f"{row['retention']['mean']:.2%}" if row["retention"] else "N/A" for row in (first, rp)
         ]
         print(
             f"{d:5} {ratios[0]:>16} {ratios[1]:>15}"
-            f" {svd['domain_nmi']['mean']:10.4f} {rp['domain_nmi']['mean']:9.4f}"
+            f" {first['domain_nmi']['mean']:10.4f} {rp['domain_nmi']['mean']:9.4f}"
         )
     for method, result in report["methods"].items():
         label = {"undefined": "原始純度為零，無法計算", "not_reached": "受測範圍內未達標"}

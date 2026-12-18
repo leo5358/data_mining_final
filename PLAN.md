@@ -176,13 +176,15 @@ data_mining_final/
 ### 第 2 週 · 同領域壓縮（P0）
 
 - [x] 完成 A 的 TF-IDF、TruncatedSVD 與 Random Projection 六個維度、三個種子的[保留率與領域對齊度比較](docs/PROGRESS_AND_PRESENTATION.md)，判定兩方法的 `d₉₅`。
-- [ ] 在 A 上以 MiniLM 向量執行 PCA 和 Random Projection，並為兩種輸入補上 UMAP 實驗。
+- [x] 在 A 上以 MiniLM 向量執行 [PCA 和 Random Projection](docs/MINILM_REDUCTION.md)，彙整六個維度與 `d₉₅`。
+- [ ] 為 A 的兩種輸入補上 UMAP 實驗。
 - [ ] 產出 RQ1 權衡圖、RQ2 保留曲線及 `d₉₅` 表，附各種子的變異。以原始向量對照自身，確認幾何指標在非退化資料上均為 1。
 
 ### 第 3 週 · 跨領域泛化與主報告（P0）
 
 - [x] 完成 B1–B4 的 [TF-IDF 基準比較](docs/TFIDF_CROSS_DOMAIN.md)，逐組列出覆蓋率、P@15 保留率、領域對齊度與 `d₉₅`，另報四組等權平均。
-- [ ] 補齊 B1–B4 的 MiniLM 降維、UMAP 與 C 子集幾何指標。
+- [x] 完成 B1–B4 的 [MiniLM PCA 與隨機投影比較](docs/MINILM_REDUCTION.md)，逐組列出 `d₉₅` 與領域對齊度，另報四組等權平均。
+- [ ] 補齊 B1–B4 的 UMAP 與 C 子集幾何指標。
 - [ ] 整理 RQ1、RQ2、RQ4 結論、限制、圖表與重現指令。若僅有三週，於此完成核心報告，將未執行的 RQ3 標註為後續工作。
 
 ### 第 4 週 · 下游驗證及延伸（P1 / P2）

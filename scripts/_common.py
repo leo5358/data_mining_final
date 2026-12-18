@@ -10,23 +10,25 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))  # Allow "python scripts/01_prepare_data.py" from any directory.
 
+from src.summary import COMPARISONS, METHODS, REPRESENTATIONS, run_label, run_settings, validate_run
+
 
 def options(description: str, *, stage: str = "run"):
     parser = argparse.ArgumentParser(description=description)
-    demo_help = "使用合成資料，首次仍需取得模型" if stage == "baseline" else "使用離線合成資料"
-    parser.add_argument("--demo", action="store_true", help=demo_help)
+    parser.add_argument("--demo", action="store_true", help="使用合成資料（MiniLM 首次仍需取得模型）")
     parser.add_argument("--config", type=Path, default=ROOT / "configs/experiment.yaml")
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
     if stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
     elif stage in ("run", "summary"):
+        parser.add_argument("--representation", choices=REPRESENTATIONS, default="tfidf")
         split_options = parser.add_mutually_exclusive_group() if stage == "summary" else parser
         split_options.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
     if stage == "summary":
         split_options.add_argument("--cross-domain", action="store_true", help="彙整各留出領域組及其等權平均")
         parser.add_argument("--run-missing", action="store_true", help="先執行缺少的降維實驗")
     elif stage == "run":
-        parser.add_argument("--method", choices=("svd", "rp"), default="svd")
+        parser.add_argument("--method", choices=METHODS)
         parser.add_argument("--seed", type=int, help="預設使用設定檔中的第一個種子")
 
     args = parser.parse_args()
@@ -46,11 +48,21 @@ def options(description: str, *, stage: str = "run"):
     if stage in ("run", "summary"):
         if args.split not in ["A", *cfg["splits"]["held_out"]]:
             parser.error(f"未知的切分 {args.split}")
-        args.output = args.work_dir / "outputs" / args.mode / args.split
+        root = args.work_dir / "outputs" / args.mode
+        if args.representation == "minilm":
+            root = root / "minilm"
+        args.output = root / args.split
     if stage == "run":
-        if args.seed is None:
+        methods = COMPARISONS[args.representation]
+        args.method = args.method or methods[0]
+        if args.method not in methods:
+            parser.error(f"{args.representation} 只支援 {'、'.join(methods)}。")
+        if args.method == "pca":
+            if args.seed is not None:
+                parser.error("PCA 使用完整 SVD，不需指定 --seed。")
+        elif args.seed is None:
             args.seed = cfg["seeds"][0]
-        args.run = args.output / f"{args.method}-{args.seed}"
+        args.run = args.output / run_label(args.method, args.seed)
     return args
 
 
@@ -84,15 +96,40 @@ def prepared(args, split=None):
     return manifest, args.embeddings / manifest["key"]
 
 
+def minilm_rows(args):
+    from src.data_loader import demo_samples, load_clinc
+
+    if args.demo:
+        return demo_samples(args.cfg["splits"]["held_out"])
+    return load_clinc(args.data / "clinc150", args.cfg["dataset"])
+
+
+def input_vectors(args, manifest, cache, *, include_train=True):
+    from scipy.sparse import load_npz
+
+    if args.representation == "tfidf":
+        train = load_npz(cache / "train.npz") if include_train else None
+        return train, load_npz(cache / "common.npz"), {}
+
+    from src.minilm import cached_embeddings, evaluation_sets
+
+    rows = minilm_rows(args)
+    train, subsets = evaluation_sets(manifest, {r.id: i for i, r in enumerate(rows)}, rows)
+    config = args.cfg["minilm"]
+    vectors, key, runtime = cached_embeddings(
+        rows, manifest["revision"], config, args.embeddings / "minilm", args.data / "models/minilm"
+    )
+    metadata = {"minilm": config, "embedding_key": key, "embedding_runtime": runtime}
+    train_vectors = vectors[train] if include_train else None
+    return train_vectors, vectors[subsets["common"].indices], metadata
+
+
 def completed(args):
     manifest, cache = prepared(args)
     report = read_json(args.run / "reduction.json", "02_run_reduction.py")
-    if report.get("status") != "complete":
-        raise SystemExit("降維尚未完成，請檢查 reduction.json 並重新執行 02_run_reduction.py。")
-    if (
-        report["key"] != manifest["key"]
-        or report["dimensions"] != args.cfg["dimensions"]
-        or report["neighbors"] != args.cfg["neighbors"]
-    ):
-        raise SystemExit("降維結果使用不同的樣本或設定，請重新執行 02_run_reduction.py。")
+    try:
+        expected = run_settings(manifest, args.cfg, args.representation)
+        validate_run(report, expected, args.method, args.seed)
+    except ValueError as error:
+        raise SystemExit(f"{error} 請重新執行 02_run_reduction.py。") from error
     return manifest, cache, report

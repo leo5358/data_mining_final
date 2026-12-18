@@ -2,9 +2,11 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
-目前提供可執行的 **TF-IDF 基準流程**，涵蓋資料切分、TruncatedSVD 或 Gaussian Random Projection、語意評估、KMeans 與繪圖。**MiniLM** 已完成向量快取及未降維的語意評估。
+目前支援 **TF-IDF 與 MiniLM** 的資料切分、向量快取、降維、語意評估、KMeans 與繪圖。TF-IDF 使用 TruncatedSVD，MiniLM 使用 PCA，兩者都與高斯隨機投影比較。
 
-**[正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.58% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
+**[MiniLM 降維結果與圖表](docs/MINILM_REDUCTION.md)**　A 和 B1–B4 的 PCA 都在 32 維首次保留至少 95% 的原始 P@15。隨機投影在 A 的受測範圍內未達標，在 B1–B4 則於 64 或 128 維達標。
+
+**[TF-IDF 正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.58% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
 
 **[B1–B4 的跨領域 TF-IDF 結果](docs/TFIDF_CROSS_DOMAIN.md)**　涵蓋四組留出領域、逐組原始分數、保留率與領域對齊度的變化。
 
@@ -77,12 +79,24 @@ python scripts/06_run_minilm.py
 
 第 6 步評估全部五組切分，將分數寫入 `outputs/clinc150/minilm/original.json`。第一次依設定下載模型並核對 SHA-256。所有句子的 384 維 L2 正規化向量會快取在 `data/embeddings/clinc150/minilm/`，之後可離線跨切分重用。向量依樣本 ID 對齊，`common` 使用第 1 步的評估集，`full_test` 使用未排除零向量樣本前的完整 Test。若已完成第 1 步，可直接執行第 6 步。
 
+### 比較 MiniLM 降維方法
+
+完成第 1 步並安裝 MiniLM 相依套件後即可執行。第 5 步會呼叫第 2 步補跑缺少的實驗，兩者都能建立或重用第 6 步的向量快取。第 6 步另提供完整 Test 基準。
+
+```sh
+python scripts/05_summarize.py --representation minilm --split A --run-missing
+python scripts/05_summarize.py --representation minilm --cross-domain --run-missing
+```
+
+結果位於 `outputs/clinc150/minilm/`，與 TF-IDF 分開。例如 `A/pca/` 保存確定性的 PCA 結果，`A/rp-11/` 保存種子 11 的隨機投影。PCA 各維度使用完整 SVD 執行一次，樣本標準差為 `null`。第 3 步對 PCA 結果做 KMeans 時使用設定檔第一個種子。
+
 | 參數 | 用途 |
 |---|---|
+| `--representation` | 第 2–5 步選擇 `tfidf`（預設）或 `minilm` |
 | `--split` | `A` 評估同領域新樣本，`B1` 至 `B4` 各保留三個未見領域 |
 | `--cross-domain` | 第 5 步一次比較 B1–B4，與 `--split` 擇一 |
-| `--method` | 第 2–4 步可選 `svd` 或 `rp`，第 5 步比較兩者 |
-| `--seed` | 第 2–4 步預設 11，第 5 步讀取設定檔內的所有種子（11、23、42） |
+| `--method` | 第 2–4 步預設為 TF-IDF 的 `svd` 或 MiniLM 的 `pca`，兩者均可指定 `rp` |
+| `--seed` | 隨機方法在第 2–4 步預設 11，第 5 步使用設定檔內的所有種子（11、23、42）。PCA 請省略此參數 |
 | `--config` | 改用其他 YAML，預設為 [configs/experiment.yaml](configs/experiment.yaml) |
 | `--work-dir` | 指定 `data/` 與 `outputs/` 的父目錄，預設為專案根目錄 |
 
@@ -112,4 +126,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-接下來需完成 MiniLM 的 PCA 與隨機投影比較，加入 UMAP、C 子集幾何指標及 A 的 k-NN 分類。優先順序見 [研究計畫](PLAN.md)。
+接下來需加入 UMAP、C 子集幾何指標及 A 的 k-NN 分類。優先順序見 [研究計畫](PLAN.md)。

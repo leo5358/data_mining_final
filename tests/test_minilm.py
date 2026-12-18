@@ -13,8 +13,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import yaml
+from sklearn.decomposition import PCA
 
-from src.data_loader import Sample
+from src.data_loader import Sample, demo_samples
 from src.embeddings import manifest_key
 from src.minilm import cached_embeddings, model_file
 
@@ -108,3 +110,75 @@ class MiniLMTests(unittest.TestCase):
             self.assertEqual(report["splits"]["A"]["common"], report["splits"]["A"]["full_test"])
             self.assertEqual(report["splits"]["B2"]["common"]["n"], len(prepared["common_ids"]))
             self.assertEqual(report["splits"]["B2"]["full_test"]["n"], len(prepared["test_ids"]))
+
+
+class MiniLMReductionTests(unittest.TestCase):
+    def test_reduction_uses_train_and_common_ids_and_reuses_one_pca_run(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cfg = yaml.safe_load((ROOT / "configs/experiment.yaml").read_text())
+            cfg["minilm"]["dimensions"] = 40
+            cfg["seeds"] = [11, 23]
+            config = root / "custom.yaml"
+            config.write_text(yaml.safe_dump(cfg))
+
+            def run(script, *flags, check=True):
+                return subprocess.run(
+                    [sys.executable, str(ROOT / "scripts" / script), "--demo",
+                     "--config", str(config), "--work-dir", temporary, *flags],
+                    check=check, cwd=temporary, capture_output=True, text=True,
+                )
+
+            run("01_prepare_data.py")
+            rows = demo_samples(cfg["splits"]["held_out"])
+            data = root / "data"
+            manifest = data / "splits/demo/A.json"
+            meta = json.loads(manifest.read_text())
+            for field in ("common_ids", "intents", "domains"):
+                meta[field].pop(0)
+                meta[field].reverse()
+            meta["key"] = manifest_key(meta)
+            manifest.write_text(json.dumps(meta))
+
+            x = np.random.default_rng(12).normal(size=(len(rows), 40)).astype(np.float32)
+            x /= np.linalg.norm(x, axis=1, keepdims=True)
+            runtime = {"onnxruntime": "test", "tokenizers": "test"}
+            with patch("src.minilm.encode", return_value=(x, runtime)):
+                _, key, _ = cached_embeddings(
+                    rows, meta["revision"], cfg["minilm"], data / "embeddings/demo/minilm", data
+                )
+
+            flags = ["--representation", "minilm"]
+            step = "05_summarize.py"
+            run(step, *flags, "--run-missing")
+            out = root / "outputs/demo/minilm/A"
+            self.assertFalse((root / "outputs/demo/A").exists())
+            self.assertEqual([p.name for p in out.glob("pca*")], ["pca"])
+            report = json.loads((out / "summary.json").read_text())
+            self.assertEqual(report["embedding_key"], key)
+            self.assertEqual(report["n"], len(meta["common_ids"]))
+            self.assertEqual(set(report["methods"]), {"pca", "rp"})
+            self.assertIsNone(report["methods"]["pca"]["by_dimension"]["8"]["purity@15"]["sd"])
+            self.assertIsNotNone(report["methods"]["rp"]["by_dimension"]["8"]["purity@15"]["sd"])
+            index = {row.id: i for i, row in enumerate(rows)}
+            train = x[[index[i] for i in meta["train_ids"]]]
+            common = x[[index[i] for i in meta["common_ids"]]]
+            expected = PCA(n_components=8, svd_solver="full").fit(train).transform(common)
+            np.testing.assert_allclose(np.load(out / "pca/d8.npy"), expected, atol=1e-5)
+
+            run("03_run_downstream.py", *flags)
+            run("04_plot_figures.py", *flags)
+            downstream = json.loads((out / "pca/downstream.json").read_text())
+            self.assertEqual(downstream["embedding_key"], key)
+            self.assertEqual(downstream["seed"], 11)
+            self.assertTrue((out / "pca/structure.png").exists())
+            self.assertNotEqual(run("02_run_reduction.py", *flags, "--seed", "11", check=False).returncode, 0)
+            self.assertNotEqual(run("02_run_reduction.py", "--method", "pca", check=False).returncode, 0)
+
+            path = out / "rp-23/reduction.json"
+            result = json.loads(path.read_text())
+            for field, value in (("representation", "tfidf"), ("minilm", {}), ("embedding_key", "stale")):
+                path.write_text(json.dumps({**result, field: value}))
+                rejected = run(step, *flags, "--run-missing", check=False)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn(field, rejected.stderr)

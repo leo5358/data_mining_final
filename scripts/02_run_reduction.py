@@ -1,9 +1,8 @@
-"""對單一切分與種子比較原始 TF-IDF 和降維後的語意結構。"""
+"""對單一切分與種子比較原始向量和降維後的語意結構。"""
 
 import numpy as np
 import sklearn
-from _common import options, prepared, write_json
-from scipy.sparse import load_npz
+from _common import input_vectors, options, prepared, write_json
 
 from src.metrics import semantic_scores
 from src.reducers import project
@@ -12,11 +11,12 @@ from src.reducers import project
 def main():
     args = options(__doc__)
     meta, cache = prepared(args)
-    train = load_npz(cache / "train.npz")
-    common = load_npz(cache / "common.npz")
+    train, common, metadata = input_vectors(args, meta, cache)
     args.run.mkdir(parents=True, exist_ok=True)
     report = {
         "key": meta["key"],
+        "representation": args.representation,
+        **metadata,
         "revision": meta["revision"],
         "split": args.split,
         "method": args.method,
