@@ -2,7 +2,7 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
-**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)**
+**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)**
 
 MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 在 A 用兩種輸入都只需 2 維，但在未見領域中，兩種輸入的六個維度都未達標。固定在 32 維，MiniLM 的 PCA 和 UMAP 分別保留四組平均 96.98% 和 42.19% 的原始 P@15。
 
@@ -130,16 +130,31 @@ python scripts/09_label_silhouette.py --representation minilm --split B1 --inclu
 
 第 7–9 步讀取已完成的投影，不會重新擬合。上面四個指令都省略 `--include-umap` 時會比較兩種基準方法，彙整與圖表直接寫在各切分或 `cross-domain/` 下。
 
+### Setting A 的下游分群、檢索與 k-NN 分類
+
+第 10 步只需要第 1 步的資料和索引。它重新擬合降維器，以同一映射轉換 Train 和共同評估集，分開量測擬合、測試投影、KMeans 和精確 15 近鄰檢索耗時。若只想快速試跑，可在 `make demo` 後執行 `python scripts/10_benchmark.py --demo`，比較原始向量、16 與 32 維的 SVD 和 RP。
+
+```sh
+python -m pip install -r requirements-minilm.txt -r requirements-umap.txt
+python scripts/01_prepare_data.py --download
+python scripts/10_benchmark.py --representation minilm --include-umap
+python scripts/10_benchmark.py --representation tfidf --include-umap
+python scripts/11_benchmark_tables.py outputs/clinc150/minilm/A/with-umap/benchmark.json --figure minilm-downstream.png
+python scripts/11_benchmark_tables.py outputs/clinc150/A/with-umap/benchmark.json --figure tfidf-downstream.png
+```
+
+第 10 步會固定數值運算庫的執行緒設定。請依序執行，完整計時會多次擬合 UMAP。省略 `--include-umap` 時，結果放在 A 目錄下。第 11 步核對完成狀態、種子和統計後，將 Markdown 表格印到終端機，加上 `--figure` 可另存圖表。各欄的計時範圍與判讀見[下游報告](docs/DOWNSTREAM.md)。
+
 ### 命令列參數
 
 | 參數 | 用途 |
 |---|---|
-| `--representation` | 第 2–5、7–9 步選擇 `tfidf`（預設）或 `minilm` |
+| `--representation` | 第 2–5、7–10 步選擇 `tfidf`（預設）或 `minilm` |
 | `--split` | `A` 評估同領域新樣本，`B1` 至 `B4` 各保留三個未見領域 |
 | `--cross-domain` | 第 5、7 步一次比較 B1–B4，與 `--split`、`--method` 互斥 |
-| `--include-umap` | 第 5、8、9 步與第 7 步的跨領域模式在原本兩種方法外加入 UMAP |
+| `--include-umap` | 第 5、8–10 步與第 7 步的跨領域模式在原本兩種方法外加入 UMAP |
 | `--method` | 第 2–4 步與第 7 步的單一切分模式預設為 TF-IDF 的 `svd` 或 MiniLM 的 `pca`，兩者均可指定 `rp` 或 `umap` |
-| `--seed` | 隨機方法在第 2–4 步預設 11，第 5、7、9 步使用設定檔內的所有種子（11、23、42）。PCA 請省略此參數 |
+| `--seed` | 隨機方法在第 2–4 步預設 11，第 5、7、9、10 步使用設定檔內的所有種子（11、23、42）。PCA 請省略此參數 |
 | `--config` | 改用其他 YAML，預設為 [configs/experiment.yaml](configs/experiment.yaml) |
 | `--work-dir` | 指定 `data/` 與 `outputs/` 的父目錄，預設為專案根目錄 |
 
@@ -153,7 +168,7 @@ python scripts/09_label_silhouette.py --representation minilm --split B1 --inclu
 | [reducers.py](src/reducers.py) | 僅用 Train 擬合降維器，投影共同評估集 |
 | [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15、意圖中心對領域的 NMI、ARI，以及真實標籤的 Silhouette |
 | [geometry.py](src/geometry.py) | 固定 C 子集的 Trustworthiness、Continuity、距離 Spearman 相關係數與層級距離比 |
-| [downstream.py](src/downstream.py) | 對單句做 KMeans，輸出 NMI、ARI、Silhouette |
+| [downstream.py](src/downstream.py) | 逐句 KMeans、分類準確率、計時及實際陣列儲存量 |
 | [summary.py](src/summary.py) | 驗證不同種子的結果是否可比，彙整分數、保留率、臨界維度與留出組的等權平均 |
 
 切分索引與重複清單位於 `data/splits/`，稀疏向量位於 `data/embeddings/`。變更切分或 TF-IDF 設定後需重跑第 1 步。各次結果依資料來源、切分、方法及種子區分，例如下列正式資料輸出。
@@ -170,4 +185,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-接下來需完成 A 的 k-NN 分類，以及 RQ3 的正式分群、近鄰檢索和成本比較。優先順序見 [研究計畫](PLAN.md)。
+後續可依資源加入 768 維表示、Autoencoder 或參數消融。優先順序見 [研究計畫](PLAN.md)。

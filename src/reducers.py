@@ -28,7 +28,7 @@ def umap_metadata(seed):
     return {"umap_params": umap_params(seed), "umap_runtime": runtime}
 
 
-def project(train, common, method: str, dimension: int, seed: int | None):
+def make_reducer(train, method: str, dimension: int, seed: int | None):
     if not 1 <= dimension <= min(train.shape):
         raise ValueError(f"降維目標 {dimension} 超出訓練矩陣 {train.shape} 可用範圍。")
     if method == "umap":
@@ -46,8 +46,17 @@ def project(train, common, method: str, dimension: int, seed: int | None):
     else:
         reducers = {"svd": TruncatedSVD, "rp": GaussianRandomProjection}
         reducer = reducers[method](n_components=dimension, random_state=seed)
-    reducer.fit(train)
+    return reducer
+
+
+def transform_checked(reducer, common, dimension):
     projected = reducer.transform(common)
     if projected.shape != (common.shape[0], dimension) or not np.isfinite(projected).all():
         raise ValueError("投影維度異常或含有非有限值。")
     return projected
+
+
+def project(train, common, method: str, dimension: int, seed: int | None):
+    reducer = make_reducer(train, method, dimension, seed)
+    reducer.fit(train)
+    return transform_checked(reducer, common, dimension)

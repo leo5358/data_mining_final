@@ -9,26 +9,41 @@ from sklearn.metrics.pairwise import euclidean_distances
 from .data_loader import sample_hash
 
 
-def neighborhood_purity(x, ids, intents, neighbors, tie_seed=42):
-    """Exact P@k over Test only. Preorder by ID hash so ties are reproducible."""
-    n = x.shape[0]
-    if not neighbors or min(neighbors) < 1 or max(neighbors) >= n:
-        raise ValueError("每個 k 須介於 1 和共同評估筆數減一之間。")
-    if n != len(ids) or n != len(intents) or len(set(ids)) != n:
-        raise ValueError("座標、樣本 ID 或標籤未對齊。")
+def exact_neighbors(reference, ids, k, *, queries=None, tie_seed=42):
+    """Return reference indices in query order. Omit queries for leave-one-out."""
+    n = reference.shape[0]
+    exclude_self = queries is None
+    if not 1 <= k <= n - int(exclude_self):
+        raise ValueError("近鄰數超出可用範圍。")
+    if len(ids) != n or len(set(ids)) != n:
+        raise ValueError("參考向量與樣本 ID 未對齊或重複。")
+    order = np.array(sorted(range(n), key=lambda i: sample_hash(tie_seed, ids[i])))
+    if exclude_self:
+        queries = reference
+        inverse = np.argsort(order)
+    reference = reference[order]
+    result = np.empty((queries.shape[0], k), dtype=np.intp)
+    for start in range(0, len(result), 128):
+        end = min(start + 128, len(result))
+        distances = euclidean_distances(queries[start:end], reference, squared=True)
+        if exclude_self:
+            distances[np.arange(end - start), inverse[start:end]] = np.inf
+        # Include all ties at the boundary before the stable sort by distance.
+        cutoffs = np.partition(distances, k - 1, axis=1)[:, k - 1]
+        for i, row in enumerate(distances):
+            candidates = np.flatnonzero(row <= cutoffs[i])
+            nearest = candidates[np.argsort(row[candidates], kind="stable")[:k]]
+            result[start + i] = order[nearest]
+    return result
 
-    order = sorted(range(n), key=lambda i: sample_hash(tie_seed, ids[i]))
-    x = x[order]
-    labels = np.asarray(intents)[order]
-    matches = np.zeros(max(neighbors), dtype=np.int64)
-    # Bound memory for sparse TF-IDF and dense projections alike.
-    for start in range(0, n, 128):
-        end = min(start + 128, n)
-        distances = euclidean_distances(x[start:end], x, squared=True)
-        distances[np.arange(end - start), np.arange(start, end)] = np.inf
-        nearest = np.argsort(distances, axis=1, kind="stable")[:, : max(neighbors)]
-        matches += (labels[nearest] == labels[start:end, None]).sum(axis=0)
-    return {f"purity@{k}": float(matches[:k].sum() / (n * k)) for k in neighbors}
+
+def neighborhood_purity(x, ids, intents, neighbors, tie_seed=42):
+    if not neighbors or min(neighbors) < 1 or len(intents) != x.shape[0]:
+        raise ValueError("近鄰數或標籤筆數有誤。")
+    nearest = exact_neighbors(x, ids, max(neighbors), tie_seed=tie_seed)
+    labels = np.asarray(intents)
+    matches = labels[nearest] == labels[:, None]
+    return {f"purity@{k}": float(matches[:, :k].mean()) for k in neighbors}
 
 
 def agreement(labels, predicted):

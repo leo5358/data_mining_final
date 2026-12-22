@@ -20,13 +20,13 @@ def options(description: str, *, stage: str = "run"):
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
     if stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
-    elif stage in ("run", "summary", "geometry", "projections", "silhouette"):
+    elif stage in ("run", "summary", "geometry", "projections", "silhouette", "benchmark"):
         parser.add_argument("--representation", choices=REPRESENTATIONS, default="tfidf")
         split_options = parser.add_mutually_exclusive_group()
         split_options.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
     if stage in ("summary", "geometry"):
         split_options.add_argument("--cross-domain", action="store_true", help="彙整各留出領域組及其等權平均")
-    if stage in ("summary", "geometry", "projections", "silhouette"):
+    if stage in ("summary", "geometry", "projections", "silhouette", "benchmark"):
         parser.add_argument("--include-umap", action="store_true", help="在兩種基準方法之外加入 UMAP")
     if stage == "summary":
         parser.add_argument("--run-missing", action="store_true", help="先執行缺少的降維實驗")
@@ -54,7 +54,7 @@ def options(description: str, *, stage: str = "run"):
     args.data = args.work_dir / "data"
     args.splits = args.data / "splits" / args.mode
     args.embeddings = args.data / "embeddings" / args.mode
-    if stage in ("run", "summary", "geometry", "projections", "silhouette"):
+    if stage in ("run", "summary", "geometry", "projections", "silhouette", "benchmark"):
         if args.split not in ["A", *cfg["splits"]["held_out"]]:
             parser.error(f"未知的切分 {args.split}")
         root = args.work_dir / "outputs" / args.mode
