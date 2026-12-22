@@ -15,7 +15,7 @@ from src.summary import METHODS, REPRESENTATIONS, method_seeds, run_label, summa
 
 def collect(args):
     reports = {}
-    for method, seeds in method_seeds(args.representation, args.cfg["seeds"]).items():
+    for method, seeds in method_seeds(args.representation, args.cfg["seeds"], args.include_umap).items():
         for seed in seeds:
             label = run_label(method, seed)
             path = args.output / label / "reduction.json"
@@ -68,7 +68,7 @@ def plot_summary(report, path, demo):
         weight="bold",
         color="#142f40",
     )
-    seed_label = "PCA once, RP seeds" if "pca" in report["methods"] else "Seeds"
+    seed_label = "PCA once, random seeds" if "pca" in report["methods"] else "Seeds"
     fig.text(
         0.06,
         0.77,
@@ -95,9 +95,9 @@ def plot_summary(report, path, demo):
             ax.text(0.5, 0.5, "Undefined (original P@15 = 0)", ha="center", transform=ax.transAxes)
             continue
         ref = report["threshold"] if ax is left else report["original"][metric]
-        for method, (color, marker) in zip(
-            report["methods"], [("#006f68", "o"), ("#b24924", "s")], strict=True
-        ):
+        styles = {"rp": ("#b24924", "s"), "umap": ("#5442a4", "^")}
+        for method in report["methods"]:
+            color, marker = styles.get(method, ("#006f68", "o"))
             rows = report["methods"][method]["by_dimension"]
             values = [rows[str(d)][metric] for d in dims]
             ax.errorbar(
@@ -121,7 +121,7 @@ def plot_summary(report, path, demo):
         loc="lower left",
         bbox_to_anchor=(0.055, 0.067),
         frameon=False,
-        ncol=2,
+        ncol=len(report["methods"]),
     )
     note = "Error bars show ±1 sample SD. " if len(report["seeds"]) > 1 else ""
     if report["original"]["purity@15"] > 0:
@@ -136,11 +136,11 @@ def plot_summary(report, path, demo):
 def plot_held_out(report, path, demo):
     dims = sorted(report["dimensions"])
     dataset = "Synthetic demo" if demo else "CLINC150"
-    fig = Figure(figsize=(12, 8), dpi=160, facecolor="#fafbf9")
+    methods = report["equal_weight_mean"]["by_method"]
+    fig = Figure(figsize=(12, 2 + 3 * len(methods)), dpi=160, facecolor="#fafbf9")
     fig.subplots_adjust(left=0.085, right=0.96, bottom=0.16, top=0.81, hspace=0.44, wspace=0.28)
     fig.text(0.07, 0.93, f"{dataset}   /   {REPRESENTATIONS[report['representation']]}", weight="bold", fontsize=11, color="#19665e")
     fig.text(0.07, 0.87, "Generalization to held-out domains", weight="bold", fontsize=24, color="#142f40")
-    methods = report["equal_weight_mean"]["by_method"]
     axes = fig.subplots(len(methods), 2, sharex=True, sharey="col")
     colors = ("#00796d", "#bb562a", "#4a6bb5", "#9a4a78")
     for method, (left, right) in zip(methods, axes, strict=True):
@@ -183,14 +183,20 @@ def plot_held_out(report, path, demo):
     fig.savefig(path)
 
 
+def summary_dir(args):
+    return args.output / "with-umap" if args.include_umap else args.output
+
+
 def summarize_split(args):
     manifest, _ = prepared(args)
     try:
-        report = summarize(collect(args), manifest, args.cfg, args.representation)
+        report = summarize(
+            collect(args), manifest, args.cfg, args.representation, include_umap=args.include_umap
+        )
     except (ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"{args.split} 未產生彙整，{error}") from error
-    write_json(args.output / "summary.json", report)
-    plot_summary(report, args.output / "retention.png", args.demo)
+    write_json(summary_dir(args) / "summary.json", report)
+    plot_summary(report, summary_dir(args) / "retention.png", args.demo)
     return report
 
 
@@ -198,23 +204,19 @@ def print_summary(report, args):
     print(
         f"{args.mode} / {args.representation} / {args.split} | n={report['n']} | 原始 P@15={report['original']['purity@15']:.2%}"
     )
-    linear, random = report["methods"]
-    name = linear.upper()
-    print(f"    d    {name} retention    RP retention    {name} NMI    RP NMI")
+    print("    d", *(f"{method.upper():>8} retention     NMI" for method in report["methods"]))
     for d in sorted(report["dimensions"]):
-        first, rp = (report["methods"][method]["by_dimension"][str(d)] for method in (linear, random))
-        ratios = [
-            f"{row['retention']['mean']:.2%}" if row["retention"] else "N/A" for row in (first, rp)
-        ]
-        print(
-            f"{d:5} {ratios[0]:>16} {ratios[1]:>15}"
-            f" {first['domain_nmi']['mean']:10.4f} {rp['domain_nmi']['mean']:9.4f}"
-        )
+        cells = []
+        for result in report["methods"].values():
+            row = result["by_dimension"][str(d)]
+            ratio = f"{row['retention']['mean']:.2%}" if row["retention"] else "N/A"
+            cells.append(f"{ratio:>18} {row['domain_nmi']['mean']:7.4f}")
+        print(f"{d:5}", *cells)
     for method, result in report["methods"].items():
         label = {"undefined": "原始純度為零，無法計算", "not_reached": "受測範圍內未達標"}
         print(f"{method}: d95 = {label.get(result['status'], result['d95'])}")
-    print(args.output / "summary.json")
-    print(args.output / "retention.png")
+    print(summary_dir(args) / "summary.json")
+    print(summary_dir(args) / "retention.png")
 
 
 def main():
@@ -235,6 +237,8 @@ def main():
     except ValueError as error:
         raise SystemExit(f"未產生跨領域彙整，{error}") from error
     output = root / "cross-domain"
+    if args.include_umap:
+        output = output / "with-umap"
     write_json(output / "summary.json", report)
     plot_held_out(report, output / "retention.png", args.demo)
     print(output / "summary.json")

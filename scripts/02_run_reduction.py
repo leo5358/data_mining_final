@@ -5,18 +5,20 @@ import sklearn
 from _common import input_vectors, options, prepared, write_json
 
 from src.metrics import semantic_scores
-from src.reducers import project
+from src.reducers import project, umap_metadata
 
 
 def main():
     args = options(__doc__)
     meta, cache = prepared(args)
+    extra = umap_metadata(args.seed) if args.method == "umap" else {}
     train, common, metadata = input_vectors(args, meta, cache)
     args.run.mkdir(parents=True, exist_ok=True)
     report = {
         "key": meta["key"],
         "representation": args.representation,
         **metadata,
+        **extra,
         "revision": meta["revision"],
         "split": args.split,
         "method": args.method,

@@ -146,7 +146,8 @@ data_mining_final/
 │   ├── embeddings.py           # 輸入表示、零向量檢查與共同評估集
 │   ├── minilm.py               # 固定版本的 MiniLM 編碼與向量快取
 │   ├── reducers.py             # Train 擬合、Test 投影
-│   ├── metrics.py              # 近鄰純度、臨界維度、階層與幾何指標
+│   ├── metrics.py              # 近鄰純度與意圖中心的領域對齊度
+│   ├── geometry.py             # 固定 C 子集的近鄰與成對距離指標
 │   ├── downstream.py           # 分群、檢索與計時
 │   └── summary.py              # 多種子彙整與臨界維度
 ├── scripts/
@@ -155,7 +156,8 @@ data_mining_final/
 │   ├── 03_run_downstream.py    # RQ3
 │   ├── 04_plot_figures.py      # 單次實驗的語意結構圖
 │   ├── 05_summarize.py         # 多種子比較圖與彙整表
-│   └── 06_run_minilm.py        # MiniLM 向量快取及 Original 基準
+│   ├── 06_run_minilm.py        # MiniLM 向量快取及 Original 基準
+│   └── 07_geometry.py          # 從各次投影擷取 C 子集，彙整幾何保真度
 ├── outputs/                    # 各次實驗結果、彙整表與圖
 ├── PLAN.md
 ├── requirements.txt
@@ -177,8 +179,8 @@ data_mining_final/
 
 - [x] 完成 A 的 TF-IDF、TruncatedSVD 與 Random Projection 六個維度、三個種子的[保留率與領域對齊度比較](docs/PROGRESS_AND_PRESENTATION.md)，判定兩方法的 `d₉₅`。
 - [x] 在 A 上以 MiniLM 向量執行 [PCA 和 Random Projection](docs/MINILM_REDUCTION.md)，彙整六個維度與 `d₉₅`。
-- [ ] 為 A 的兩種輸入補上 UMAP 實驗。
-- [ ] 產出 RQ1 權衡圖、RQ2 保留曲線及 `d₉₅` 表，附各種子的變異。以原始向量對照自身，確認幾何指標在非退化資料上均為 1。
+- [x] 為 A 的兩種輸入補上 [UMAP 實驗](docs/UMAP_SETTING_A.md)，涵蓋六個維度與三個種子。
+- [x] 產出 A 的 [RQ1 領域對齊度與 RQ2 保留曲線、`d₉₅` 表及種子變異](docs/UMAP_SETTING_A.md)。在 C 上以原始向量對照自身，三項幾何保真度指標均為 1（容許浮點誤差）。
 
 ### 第 3 週 · 跨領域泛化與主報告（P0）
 

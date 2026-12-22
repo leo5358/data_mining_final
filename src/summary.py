@@ -3,8 +3,10 @@
 from math import isfinite
 from statistics import mean, stdev
 
+from .reducers import UMAP_PACKAGES, UMAP_PARAMS, umap_params
+
 REPRESENTATIONS = {"tfidf": "TF-IDF", "minilm": "MiniLM"}
-METHODS = {"svd": "Truncated SVD", "rp": "Gaussian random projection", "pca": "PCA"}
+METHODS = {"svd": "Truncated SVD", "rp": "Gaussian random projection", "pca": "PCA", "umap": "UMAP"}
 COMPARISONS = {"tfidf": ("svd", "rp"), "minilm": ("pca", "rp")}
 THRESHOLD = 0.95
 
@@ -13,8 +15,11 @@ def run_label(method, seed):
     return method if seed is None else f"{method}-{seed}"
 
 
-def method_seeds(representation, seeds):
-    return {m: [None] if m == "pca" else seeds for m in COMPARISONS[representation]}
+def method_seeds(representation, seeds, include_umap=False):
+    plan = {m: [None] if m == "pca" else seeds for m in COMPARISONS[representation]}
+    if include_umap:
+        plan["umap"] = seeds
+    return plan
 
 
 def describe(values):
@@ -77,6 +82,15 @@ def validate_run(run, expected, method, seed):
     if not run.get("sklearn"):
         raise ValueError(f"{label} 缺少 scikit-learn 版本。")
     metadata = {"sklearn": run["sklearn"]}
+    if method == "umap":
+        if run.get("umap_params") != umap_params(seed):
+            raise ValueError(f"{label} 的 umap_params 不符，請重跑該次實驗。")
+        runtime = run.get("umap_runtime")
+        if not isinstance(runtime, dict) or not all(
+            isinstance(runtime.get(k), str) and runtime[k] for k in UMAP_PACKAGES
+        ):
+            raise ValueError(f"{label} 缺少 umap_runtime 版本資料。")
+        metadata["umap_runtime"] = runtime
     if expected["representation"] == "minilm":
         runtime = run.get("embedding_runtime")
         if not run.get("embedding_key") or not isinstance(runtime, dict) or not all(
@@ -87,21 +101,27 @@ def validate_run(run, expected, method, seed):
     return metadata
 
 
-def summarize(reports, manifest, cfg, representation="tfidf"):
-    """Require complete, comparable runs before reporting a threshold."""
+def validate_grid(cfg):
     seeds, dims = cfg["seeds"], cfg["dimensions"]
     for name, values in (("seeds", seeds), ("dimensions", dims)):
         if not values or len(set(values)) != len(values):
             raise ValueError(f"{name} 不能為空或包含重複值。")
-    if 15 not in cfg["neighbors"]:
-        raise ValueError("計算 d95 需要在 neighbors 中設定 15。")
-
+    if any(type(d) is not int or d < 1 for d in dims):
+        raise ValueError("dimensions 必須是正整數。")
     if any(type(seed) is not int or not 0 <= seed < 2**32 for seed in seeds):
         raise ValueError("seeds 必須是有效的隨機種子。")
+
+
+def summarize(reports, manifest, cfg, representation="tfidf", *, include_umap=False):
+    """Require complete, comparable runs before reporting a threshold."""
+    validate_grid(cfg)
+    seeds, dims = cfg["seeds"], cfg["dimensions"]
+    if 15 not in cfg["neighbors"]:
+        raise ValueError("計算 d95 需要在 neighbors 中設定 15。")
     expected = run_settings(manifest, cfg, representation)
     metrics = [f"purity@{k}" for k in cfg["neighbors"]] + ["domain_nmi", "domain_ari"]
     original = None
-    plan = method_seeds(representation, seeds)
+    plan = method_seeds(representation, seeds, include_umap)
     for method, runs in plan.items():
         for seed in runs:
             label = run_label(method, seed)
@@ -124,6 +144,8 @@ def summarize(reports, manifest, cfg, representation="tfidf"):
                 raise ValueError(f"{label} 的原始基準與其他實驗不同。")
             original = baseline
 
+    if include_umap:
+        expected["umap_params"] = UMAP_PARAMS
     return {
         **expected,
         "seeds": seeds,
@@ -148,14 +170,18 @@ def summarize_held_out(splits, held_out):
     ]
     if first["representation"] == "minilm":
         fields.extend(["minilm", "embedding_key", "embedding_runtime"])
+    if "umap" in first["methods"]:
+        fields.extend(["umap_params", "umap_runtime"])
     settings = {field: first[field] for field in fields}
     for split, report in splits.items():
+        if report["methods"].keys() != first["methods"].keys():
+            raise ValueError(f"{split} 的降維方法與其他留出組不一致。")
         for field, value in settings.items():
             if report.get(field) != value:
                 raise ValueError(f"{split} 的 {field} 與其他留出組不一致。")
 
     by_method = {}
-    for method in COMPARISONS[first["representation"]]:
+    for method in first["methods"]:
         by_dimension = {}
         for dimension in map(str, sorted(settings["dimensions"])):
             rows = [report["methods"][method]["by_dimension"][dimension] for report in splits.values()]

@@ -20,15 +20,17 @@ def options(description: str, *, stage: str = "run"):
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
     if stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
-    elif stage in ("run", "summary"):
+    elif stage in ("run", "summary", "geometry"):
         parser.add_argument("--representation", choices=REPRESENTATIONS, default="tfidf")
         split_options = parser.add_mutually_exclusive_group() if stage == "summary" else parser
         split_options.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
     if stage == "summary":
         split_options.add_argument("--cross-domain", action="store_true", help="彙整各留出領域組及其等權平均")
+        parser.add_argument("--include-umap", action="store_true", help="在兩種基準方法之外加入 UMAP")
         parser.add_argument("--run-missing", action="store_true", help="先執行缺少的降維實驗")
-    elif stage == "run":
+    elif stage in ("run", "geometry"):
         parser.add_argument("--method", choices=METHODS)
+    if stage == "run":
         parser.add_argument("--seed", type=int, help="預設使用設定檔中的第一個種子")
 
     args = parser.parse_args()
@@ -45,18 +47,19 @@ def options(description: str, *, stage: str = "run"):
     args.data = args.work_dir / "data"
     args.splits = args.data / "splits" / args.mode
     args.embeddings = args.data / "embeddings" / args.mode
-    if stage in ("run", "summary"):
+    if stage in ("run", "summary", "geometry"):
         if args.split not in ["A", *cfg["splits"]["held_out"]]:
             parser.error(f"未知的切分 {args.split}")
         root = args.work_dir / "outputs" / args.mode
         if args.representation == "minilm":
             root = root / "minilm"
         args.output = root / args.split
-    if stage == "run":
-        methods = COMPARISONS[args.representation]
+    if stage in ("run", "geometry"):
+        methods = (*COMPARISONS[args.representation], "umap")
         args.method = args.method or methods[0]
         if args.method not in methods:
             parser.error(f"{args.representation} 只支援 {'、'.join(methods)}。")
+    if stage == "run":
         if args.method == "pca":
             if args.seed is not None:
                 parser.error("PCA 使用完整 SVD，不需指定 --seed。")
