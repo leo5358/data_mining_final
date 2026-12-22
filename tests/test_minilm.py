@@ -168,6 +168,12 @@ class MiniLMReductionTests(unittest.TestCase):
 
             run("03_run_downstream.py", *flags)
             run("04_plot_figures.py", *flags)
+            run("09_label_silhouette.py", *flags)
+            silhouette = json.loads((out / "label_silhouette.json").read_text())
+            self.assertEqual(silhouette["n"], len(common))
+            self.assertEqual(silhouette["embedding_key"], key)
+            self.assertIsNone(silhouette["methods"]["pca"]["by_dimension"]["2"]["domain"]["sd"])
+            self.assertEqual(set(silhouette["methods"]["rp"]["scores"]["2"]), {"rp-11", "rp-23"})
             downstream = json.loads((out / "pca/downstream.json").read_text())
             self.assertEqual(downstream["embedding_key"], key)
             self.assertEqual(downstream["seed"], 11)
@@ -180,5 +186,8 @@ class MiniLMReductionTests(unittest.TestCase):
             for field, value in (("representation", "tfidf"), ("minilm", {}), ("embedding_key", "stale")):
                 path.write_text(json.dumps({**result, field: value}))
                 rejected = run(step, *flags, "--run-missing", check=False)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn(field, rejected.stderr)
+                rejected = run("09_label_silhouette.py", *flags, check=False)
                 self.assertNotEqual(rejected.returncode, 0)
                 self.assertIn(field, rejected.stderr)

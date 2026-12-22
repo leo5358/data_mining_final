@@ -2,6 +2,10 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
+**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)**
+
+MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 在 A 用兩種輸入都只需 2 維，但在未見領域中，兩種輸入的六個維度都未達標。固定在 32 維，MiniLM 的 PCA 和 UMAP 分別保留四組平均 96.98% 和 42.19% 的原始 P@15。
+
 目前支援 **TF-IDF 與 MiniLM** 的資料切分、向量快取、降維、語意與幾何評估、KMeans 與繪圖。TF-IDF 使用 TruncatedSVD，MiniLM 使用 PCA，兩者都能與高斯隨機投影和 UMAP 比較。
 
 **[Setting A 的 UMAP 與幾何保真度](docs/UMAP_SETTING_A.md)**　兩種輸入的 UMAP 都在 2 維首次達到 95% 門檻。TF-IDF 和 MiniLM 分別保留原始 P@15 的 101.93% 和 99.24%。在固定的 4,500 句子集上，兩者的成對距離 Spearman 相關係數卻只有 0.135 和 0.181。
@@ -107,18 +111,35 @@ python scripts/07_geometry.py --method umap --representation minilm
 
 第 5 步沿用已有的單次實驗，將三方法比較另存到各切分的 `with-umap/`。也可加上 `--cross-domain`，四組平均另存於 `cross-domain/with-umap/`。預設兩方法比較與 `make demo` 都不需要 UMAP 套件。
 
-第 7 步一次彙整一個方法，直接從各種子的 `d*.npy` 取出 C 的座標。輸出 `geometry/<方法>.json` 含各種子分數、平均與樣本標準差。請保留第 2 步輸出的座標。若只剩 `reduction.json`，請用第 2 步重跑對應的方法及種子。幾何指標固定使用 15 個近鄰，需要超過 30 筆樣本。離線示範請用 A，示範版 B 的子集只有 24 筆。
+第 7 步在單一切分一次彙整一個方法，直接從各種子的 `d*.npy` 取出 C 的座標。輸出 `geometry/<方法>.json` 含各種子分數、平均與樣本標準差。請保留第 2 步輸出的座標。若只剩 `reduction.json`，請用第 2 步重跑對應的方法及種子。幾何指標固定使用 15 個近鄰，需要超過 30 筆樣本。離線示範請用 A，示範版 B 的子集只有 24 筆。
+
+### 跨領域幾何、二維圖與逐句評估
+
+以下指令重現 B1–B4 的三方法比較，再以 B1 為例查看投影與真實標籤下的 Silhouette。將 `minilm` 改為 `tfidf` 可重現另一組輸入。
+
+```sh
+python scripts/05_summarize.py --representation minilm --cross-domain --include-umap --run-missing
+python scripts/07_geometry.py --representation minilm --cross-domain --include-umap
+python scripts/08_plot_projections.py --representation minilm --split B1 --include-umap
+python scripts/09_label_silhouette.py --representation minilm --split B1 --include-umap
+```
+
+- 第 7 步加上 `--cross-domain` 後，每組只計算一次原始 C 子集的距離排名，供各方法共用。四組等權平均與各組分數存於 `cross-domain/with-umap/geometry.json`，圖表為 `geometry.png`。任一組指標無法計算時，該指標的等權平均為 `null`。
+- 第 8 步在 `B1/with-umap/projections.png` 顯示同一批 C 樣本，按領域與代表性意圖上色。隨機方法取設定檔的第一個種子。依名稱排序後，選第一個領域中的前四個意圖，各方法都沿用相同選擇。
+- 第 9 步使用完整共同評估集，分別以真實意圖與領域計算 Silhouette，輸出 `B1/with-umap/label_silhouette.json`。第 3 步則以 KMeans 預測的群集計算 Silhouette，兩者的標籤來源不同。
+
+第 7–9 步讀取已完成的投影，不會重新擬合。上面四個指令都省略 `--include-umap` 時會比較兩種基準方法，彙整與圖表直接寫在各切分或 `cross-domain/` 下。
 
 ### 命令列參數
 
 | 參數 | 用途 |
 |---|---|
-| `--representation` | 第 2–5、7 步選擇 `tfidf`（預設）或 `minilm` |
+| `--representation` | 第 2–5、7–9 步選擇 `tfidf`（預設）或 `minilm` |
 | `--split` | `A` 評估同領域新樣本，`B1` 至 `B4` 各保留三個未見領域 |
-| `--cross-domain` | 第 5 步一次比較 B1–B4，與 `--split` 擇一 |
-| `--include-umap` | 第 5 步在原本兩種方法外加入 UMAP |
-| `--method` | 第 2–4、7 步預設為 TF-IDF 的 `svd` 或 MiniLM 的 `pca`，兩者均可指定 `rp` 或 `umap` |
-| `--seed` | 隨機方法在第 2–4 步預設 11，第 5、7 步使用設定檔內的所有種子（11、23、42）。PCA 請省略此參數 |
+| `--cross-domain` | 第 5、7 步一次比較 B1–B4，與 `--split`、`--method` 互斥 |
+| `--include-umap` | 第 5、8、9 步與第 7 步的跨領域模式在原本兩種方法外加入 UMAP |
+| `--method` | 第 2–4 步與第 7 步的單一切分模式預設為 TF-IDF 的 `svd` 或 MiniLM 的 `pca`，兩者均可指定 `rp` 或 `umap` |
+| `--seed` | 隨機方法在第 2–4 步預設 11，第 5、7、9 步使用設定檔內的所有種子（11、23、42）。PCA 請省略此參數 |
 | `--config` | 改用其他 YAML，預設為 [configs/experiment.yaml](configs/experiment.yaml) |
 | `--work-dir` | 指定 `data/` 與 `outputs/` 的父目錄，預設為專案根目錄 |
 
@@ -130,7 +151,7 @@ python scripts/07_geometry.py --method umap --representation minilm
 | [embeddings.py](src/embeddings.py) | 僅用 Train 擬合 TF-IDF，記錄 Test 零向量與共同評估 ID |
 | [minilm.py](src/minilm.py) | 以固定版本的 MiniLM 編碼並驗證跨切分向量快取 |
 | [reducers.py](src/reducers.py) | 僅用 Train 擬合降維器，投影共同評估集 |
-| [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15，以及意圖中心對領域的 NMI、ARI |
+| [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15、意圖中心對領域的 NMI、ARI，以及真實標籤的 Silhouette |
 | [geometry.py](src/geometry.py) | 固定 C 子集的 Trustworthiness、Continuity、距離 Spearman 相關係數與層級距離比 |
 | [downstream.py](src/downstream.py) | 對單句做 KMeans，輸出 NMI、ARI、Silhouette |
 | [summary.py](src/summary.py) | 驗證不同種子的結果是否可比，彙整分數、保留率、臨界維度與留出組的等權平均 |
@@ -149,4 +170,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-接下來需完成 B1–B4 的正式 UMAP 與幾何比較、A 的 k-NN 分類及主報告。優先順序見 [研究計畫](PLAN.md)。
+接下來需完成 A 的 k-NN 分類，以及 RQ3 的正式分群、近鄰檢索和成本比較。優先順序見 [研究計畫](PLAN.md)。

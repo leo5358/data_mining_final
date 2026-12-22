@@ -58,3 +58,22 @@ def semantic_scores(x, ids, intents, domains, neighbors):
     scores = neighborhood_purity(x, ids, intents, neighbors)
     scores.update(domain_alignment(x, intents, domains))
     return scores
+
+
+def label_silhouettes(x, intents, domains):
+    """Evaluate the two true label partitions over the same full set of sentences."""
+    from scipy.spatial.distance import squareform
+    from sklearn.metrics import silhouette_score
+
+    from .geometry import pair_distances
+
+    distances = squareform(pair_distances(x))
+    scores = {}
+    for name, labels in (("intent", intents), ("domain", domains)):
+        if len(labels) != x.shape[0]:
+            raise ValueError("共同評估集與標籤筆數不符。")
+        scores[name] = (
+            float(silhouette_score(distances, labels, metric="precomputed"))
+            if 1 < len(set(labels)) < len(labels) else None
+        )
+    return scores

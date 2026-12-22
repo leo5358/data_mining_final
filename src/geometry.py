@@ -18,7 +18,7 @@ def geometry_indices(manifest):
     return np.array([index[key] for key in sorted(ids, key=lambda key: sample_hash(42, key))])
 
 
-def _pair_distances(x):
+def pair_distances(x):
     """Condensed Euclidean distances without densifying the TF-IDF features."""
     if not issparse(x):
         # Subtract coordinates directly, including for coincident nonzero rows.
@@ -41,7 +41,7 @@ def _pair_distances(x):
 
 def _distance_ranks(x, k):
     """One-based neighbor ranks and average pair ranks for Spearman's rho."""
-    pairs = _pair_distances(x)
+    pairs = pair_distances(x)
     if not np.isfinite(pairs).all():
         raise ValueError("距離含有非有限值。")
     distances = squareform(pairs)

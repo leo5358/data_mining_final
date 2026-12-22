@@ -15,7 +15,7 @@
 | 本次實測 | 核對 A、B1–B4 的樣本與 C 子集。正式比較採 **Setting A、TF-IDF**，共 2 種方法 × 6 個維度 × 3 個種子 = **36 組投影**，另保留未降維基準。 |
 | 品質檢查 | 新增 7 項測試，共 15 項通過。涵蓋剛好達標、曲線不單調、基準為零、缺少種子或維度、錯誤紀錄及離線補跑。 |
 
-這次主要對應 [RQ2 的臨界維度](../PLAN.md)，也取得 RQ1 局部與全域語意權衡的初步證據。後續已完成 [TF-IDF 跨領域比較](TFIDF_CROSS_DOMAIN.md)和 [MiniLM 降維實驗](MINILM_REDUCTION.md)。UMAP、C 子集幾何指標與下游效率仍待完成。
+這次主要對應 [RQ2 的臨界維度](../PLAN.md)，也取得 RQ1 局部與全域語意權衡的初步證據。後續已完成 [TF-IDF 跨領域比較](TFIDF_CROSS_DOMAIN.md)和 [MiniLM 降維實驗](MINILM_REDUCTION.md)。[核心報告](CORE_REPORT.md)補上 UMAP 與 C 子集的幾何比較。下游效率留待後續評估。
 
 ## 影片怎麼講
 

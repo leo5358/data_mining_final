@@ -77,6 +77,8 @@ def validate_run(run, expected, method, seed):
     # Older TF-IDF runs predate the representation field.
     actual = {"representation": "tfidf", **run}
     for field, value in {**expected, "method": method, "seed": seed}.items():
+        if field == "umap_runtime" and method != "umap":
+            continue
         if field not in actual or actual[field] != value:
             raise ValueError(f"{label} 的 {field} 不符，請檢查或重跑該次實驗。")
     if not run.get("sklearn"):
@@ -160,13 +162,13 @@ def summarize(reports, manifest, cfg, representation="tfidf", *, include_umap=Fa
     }
 
 
-def summarize_held_out(splits, held_out):
-    """Average changes from each split's own original space with equal split weights."""
+def _held_out_settings(splits, held_out, *extra):
+    """Check shared settings without requiring equal sample counts or baselines."""
     if not held_out or set(splits) != set(held_out):
         raise ValueError("跨領域彙整需要設定檔中所有留出組的結果。")
     first = next(iter(splits.values()))
     fields = [
-        "revision", "tfidf", "sklearn", "dimensions", "neighbors", "seeds", "threshold", "representation"
+        "revision", "tfidf", "sklearn", "dimensions", "neighbors", "seeds", "representation", *extra
     ]
     if first["representation"] == "minilm":
         fields.extend(["minilm", "embedding_key", "embedding_runtime"])
@@ -176,9 +178,18 @@ def summarize_held_out(splits, held_out):
     for split, report in splits.items():
         if report["methods"].keys() != first["methods"].keys():
             raise ValueError(f"{split} 的降維方法與其他留出組不一致。")
+        if report.get("split") != split or report.get("status") != "complete":
+            raise ValueError(f"{split} 的切分或完成狀態不符。")
         for field, value in settings.items():
             if report.get(field) != value:
                 raise ValueError(f"{split} 的 {field} 與其他留出組不一致。")
+    return settings
+
+
+def summarize_held_out(splits, held_out):
+    """Average changes from each split's own original space with equal split weights."""
+    settings = _held_out_settings(splits, held_out, "threshold")
+    first = next(iter(splits.values()))
 
     by_method = {}
     for method in first["methods"]:
@@ -201,4 +212,35 @@ def summarize_held_out(splits, held_out):
             "coverage": mean(report["coverage"] for report in splits.values()),
             "by_method": by_method,
         },
+    }
+
+
+def summarize_held_out_geometry(splits, held_out):
+    """Average within each split first, then give each held-out group one vote."""
+    settings = _held_out_settings(splits, held_out, "k")
+    first = next(iter(splits.values()))
+
+    def complete_mean(values):
+        return mean(values) if None not in values else None
+
+    original = {
+        metric: complete_mean([s["original"][metric] for s in splits.values()])
+        for metric in first["original"]
+    }
+    by_method = {}
+    for method in first["methods"]:
+        by_dimension = {}
+        for d in map(str, sorted(settings["dimensions"])):
+            rows = [s["methods"][method]["by_dimension"][d] for s in splits.values()]
+            by_dimension[d] = {
+                metric: complete_mean([row[metric]["mean"] if row[metric] is not None else None
+                                       for row in rows])
+                for metric in original
+            }
+        by_method[method] = by_dimension
+    return {
+        **settings,
+        "held_out_domains": held_out,
+        "splits": splits,
+        "equal_weight_mean": {"original": original, "by_method": by_method},
     }

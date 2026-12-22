@@ -11,7 +11,7 @@ from statistics import mean
 
 import yaml
 
-from src.summary import summarize, summarize_held_out
+from src.summary import summarize, summarize_held_out, summarize_held_out_geometry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -124,6 +124,30 @@ class SummaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "seeds"):
             self.summarize()
 
+    def test_geometry_uses_split_means_and_keeps_undefined_values(self):
+        def split(name, n, score):
+            row = {"continuity": {"mean": score, "sd": 0.1},
+                   "spearman": None if name == "B1" else {"mean": 0.5, "sd": 0.1}}
+            return {
+                **self.manifest, **self.cfg, "representation": "tfidf", "split": name,
+                "geometry_n": n, "dimensions": [8], "sklearn": "test", "k": 15,
+                "status": "complete", "original": {"continuity": 1, "spearman": 1},
+                "methods": {"svd": {"by_dimension": {"8": row}}},
+            }
+
+        groups = {"B1": ["alpha"], "B2": ["beta"]}
+        splits = {"B1": split("B1", 45, 0.5), "B2": split("B2", 90, 1)}
+        report = summarize_held_out_geometry(splits, groups)
+        means = report["equal_weight_mean"]
+        self.assertEqual(means["original"]["spearman"], 1)
+        self.assertEqual(means["by_method"]["svd"]["8"], {"continuity": 0.75, "spearman": None})
+        with self.assertRaisesRegex(ValueError, "所有留出組"):
+            summarize_held_out_geometry({"B1": splits["B1"]}, groups)
+        for key, value in (("k", 5), ("seeds", [42]), ("sklearn", "other"), ("split", "B1"),
+                           ("status", "failed")):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "B2"):
+                summarize_held_out_geometry({**splits, "B2": {**splits["B2"], key: value}}, groups)
+
     def test_held_out_average_weights_splits_equally_and_preserves_undefined_values(self):
         groups = {"B1": ["one"], "B2": ["two"]}
         summaries = {}
@@ -153,6 +177,8 @@ class SummaryCommandTests(unittest.TestCase):
             root = Path(tmp)
             cfg = yaml.safe_load((ROOT / "configs/experiment.yaml").read_text())
             cfg["seeds"] = [42]
+            # Each synthetic B split needs more than 2*15 samples for geometry.
+            cfg["demo"]["geometry_per_intent"] = 6
             config = root / "custom.yaml"
             config.write_text(yaml.safe_dump(cfg))
 
@@ -201,7 +227,30 @@ class SummaryCommandTests(unittest.TestCase):
             self.assertEqual(grouped["splits"]["B2"], report)
             self.assertTrue((cross / "retention.png").read_bytes().startswith(b"\x89PNG"))
 
+            run("07_geometry.py", "--cross-domain")
+            geometry = json.loads((cross / "geometry.json").read_text())
+            self.assertTrue((cross / "geometry.png").read_bytes().startswith(b"\x89PNG"))
+            self.assertEqual(geometry["held_out_domains"], cfg["splits"]["held_out"])
+            self.assertEqual(geometry["splits"]["B2"]["geometry_n"], 36)
+            single = json.loads((out / "geometry/rp.json").read_text())
+            self.assertEqual(geometry["splits"]["B2"]["methods"]["rp"]["scores"], single["scores"])
+            self.assertEqual(set(geometry["equal_weight_mean"]["by_method"]), {"svd", "rp"})
+
+            run("08_plot_projections.py", "--split", "B2")
+            self.assertTrue((out / "projections.png").read_bytes().startswith(b"\x89PNG"))
+            run("09_label_silhouette.py", "--split", "B2")
+            labels = json.loads((out / "label_silhouette.json").read_text())
+            self.assertEqual(labels["n"], 108)
+            self.assertEqual(labels["key"], single["key"])
+            self.assertEqual(set(labels["original"]), {"intent", "domain"})
+            self.assertIsNone(labels["methods"]["rp"]["by_dimension"]["2"]["intent"]["sd"])
+            for flags in [("--cross-domain", "--split", "A"), ("--cross-domain", "--method", "svd"),
+                          ("--include-umap",)]:
+                self.assertNotEqual(run("07_geometry.py", *flags, check=False).returncode, 0)
+
             path.write_text('{"status": "failed"}')
             rejected = run(step, "--split", "B2", "--run-missing", check=False)
             self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("rp-42", rejected.stderr)
+            rejected = run("08_plot_projections.py", "--split", "B2", check=False)
             self.assertIn("rp-42", rejected.stderr)

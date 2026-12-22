@@ -10,10 +10,12 @@ from pathlib import Path
 
 import numpy as np
 import yaml
+from scipy.sparse import csr_matrix
+from sklearn.metrics import silhouette_score
 
 from src.data_loader import Sample, demo_samples, load_clinc, split_samples, stratified_ids
 from src.embeddings import prepare_tfidf
-from src.metrics import domain_alignment, neighborhood_purity
+from src.metrics import domain_alignment, label_silhouettes, neighborhood_purity
 from src.reducers import project
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +72,18 @@ class DataTests(unittest.TestCase):
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_label_silhouettes_match_both_true_partitions(self):
+        x = np.array([[0., 0.], [0., 1.], [3., 2.], [3., 1.], [9., 9.], [10., 9.]])
+        intents, domains = list("aabbcc"), list("111122")
+        for matrix in (x, csr_matrix(x)):
+            scores = label_silhouettes(matrix, intents, domains)
+            self.assertAlmostEqual(scores["intent"], silhouette_score(x, intents))
+            self.assertAlmostEqual(scores["domain"], silhouette_score(x, domains))
+        self.assertEqual(label_silhouettes(x, list("abcdef"), ["one"] * 6),
+                         {"intent": None, "domain": None})
+        with self.assertRaisesRegex(ValueError, "標籤"):
+            label_silhouettes(x, intents[:-1], domains)
+
     def test_purity_excludes_self_and_orders_ties_by_hash(self):
         x = np.zeros((4, 2))
         ids = ["a", "b", "c", "d"]

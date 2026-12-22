@@ -157,7 +157,9 @@ data_mining_final/
 │   ├── 04_plot_figures.py      # 單次實驗的語意結構圖
 │   ├── 05_summarize.py         # 多種子比較圖與彙整表
 │   ├── 06_run_minilm.py        # MiniLM 向量快取及 Original 基準
-│   └── 07_geometry.py          # 從各次投影擷取 C 子集，彙整幾何保真度
+│   ├── 07_geometry.py          # C 子集的單組與跨領域幾何保真度
+│   ├── 08_plot_projections.py  # 同一批 C 樣本的領域與意圖二維圖
+│   └── 09_label_silhouette.py  # 共同評估集的真實標籤 Silhouette
 ├── outputs/                    # 各次實驗結果、彙整表與圖
 ├── PLAN.md
 ├── requirements.txt
@@ -186,8 +188,8 @@ data_mining_final/
 
 - [x] 完成 B1–B4 的 [TF-IDF 基準比較](docs/TFIDF_CROSS_DOMAIN.md)，逐組列出覆蓋率、P@15 保留率、領域對齊度與 `d₉₅`，另報四組等權平均。
 - [x] 完成 B1–B4 的 [MiniLM PCA 與隨機投影比較](docs/MINILM_REDUCTION.md)，逐組列出 `d₉₅` 與領域對齊度，另報四組等權平均。
-- [ ] 補齊 B1–B4 的 UMAP 與 C 子集幾何指標。
-- [ ] 整理 RQ1、RQ2、RQ4 結論、限制、圖表與重現指令。若僅有三週，於此完成核心報告，將未執行的 RQ3 標註為後續工作。
+- [x] 完成 B1–B4 的 144 組 UMAP 投影與 384 組 C 子集幾何評估，彙整[逐組數據與種子變異](docs/RESULTS.md)。
+- [x] 完成 [RQ1、RQ2、RQ4 核心報告](docs/CORE_REPORT.md)，附二維投影、逐句 Silhouette、限制和重現指令。A 的 k-NN 分類和 RQ3 正式比較列為後續工作。
 
 ### 第 4 週 · 下游驗證及延伸（P1 / P2）
 

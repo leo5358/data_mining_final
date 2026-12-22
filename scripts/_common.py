@@ -10,7 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))  # Allow "python scripts/01_prepare_data.py" from any directory.
 
-from src.summary import COMPARISONS, METHODS, REPRESENTATIONS, run_label, run_settings, validate_run
+from src.summary import COMPARISONS, METHODS, REPRESENTATIONS, describe, run_label, run_settings, validate_run
 
 
 def options(description: str, *, stage: str = "run"):
@@ -20,13 +20,15 @@ def options(description: str, *, stage: str = "run"):
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
     if stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
-    elif stage in ("run", "summary", "geometry"):
+    elif stage in ("run", "summary", "geometry", "projections", "silhouette"):
         parser.add_argument("--representation", choices=REPRESENTATIONS, default="tfidf")
-        split_options = parser.add_mutually_exclusive_group() if stage == "summary" else parser
+        split_options = parser.add_mutually_exclusive_group()
         split_options.add_argument("--split", default="A", help="A 或設定檔中的 B1–B4")
-    if stage == "summary":
+    if stage in ("summary", "geometry"):
         split_options.add_argument("--cross-domain", action="store_true", help="彙整各留出領域組及其等權平均")
+    if stage in ("summary", "geometry", "projections", "silhouette"):
         parser.add_argument("--include-umap", action="store_true", help="在兩種基準方法之外加入 UMAP")
+    if stage == "summary":
         parser.add_argument("--run-missing", action="store_true", help="先執行缺少的降維實驗")
     elif stage in ("run", "geometry"):
         parser.add_argument("--method", choices=METHODS)
@@ -34,6 +36,11 @@ def options(description: str, *, stage: str = "run"):
         parser.add_argument("--seed", type=int, help="預設使用設定檔中的第一個種子")
 
     args = parser.parse_args()
+    if stage == "geometry":
+        if args.cross_domain and args.method:
+            parser.error("--cross-domain 會比較多個方法，請省略 --method。")
+        if args.include_umap and not args.cross_domain:
+            parser.error("單組 UMAP 幾何評估請使用 --method umap。")
     args.cfg = cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     args.mode = "demo" if args.demo else "clinc150"
     if args.demo:
@@ -47,14 +54,14 @@ def options(description: str, *, stage: str = "run"):
     args.data = args.work_dir / "data"
     args.splits = args.data / "splits" / args.mode
     args.embeddings = args.data / "embeddings" / args.mode
-    if stage in ("run", "summary", "geometry"):
+    if stage in ("run", "summary", "geometry", "projections", "silhouette"):
         if args.split not in ["A", *cfg["splits"]["held_out"]]:
             parser.error(f"未知的切分 {args.split}")
         root = args.work_dir / "outputs" / args.mode
         if args.representation == "minilm":
             root = root / "minilm"
         args.output = root / args.split
-    if stage in ("run", "geometry"):
+    if stage == "run" or (stage == "geometry" and not args.cross_domain):
         methods = (*COMPARISONS[args.representation], "umap")
         args.method = args.method or methods[0]
         if args.method not in methods:
@@ -80,6 +87,52 @@ def read_json(path, step):
     if not path.is_file():
         raise SystemExit(f"找不到 {path}，請先用相同設定執行 {step}。")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def projection_settings(args, manifest, plan, metadata=None):
+    """Validate every contributing run against the same split and representation."""
+    from src.reducers import UMAP_PARAMS
+
+    expected = {**run_settings(manifest, args.cfg, args.representation), **(metadata or {})}
+    directory = args.output.parent / manifest["split"]
+    for method, seeds in plan.items():
+        for seed in seeds:
+            label = run_label(method, seed)
+            run = read_json(directory / label / "reduction.json", "02_run_reduction.py")
+            expected.update(validate_run(run, expected, method, seed))
+    if "umap" in plan:
+        expected["umap_params"] = UMAP_PARAMS
+    return expected
+
+
+def load_projection(directory, n, dimension):
+    import numpy as np
+
+    path = directory / f"d{dimension}.npy"
+    if not path.is_file():
+        raise SystemExit(f"找不到 {path}，請重新執行 02_run_reduction.py。")
+    x = np.load(path, allow_pickle=False)
+    if x.shape != (n, dimension) or not np.isfinite(x).all():
+        raise ValueError(f"{path} 的投影維度異常或含有非有限值。")
+    return x
+
+
+def measure_method(directory, settings, method, seeds, evaluate):
+    scores = {}
+    by_dimension = {}
+    for d in settings["dimensions"]:
+        rows = {}
+        for seed in seeds:
+            label = run_label(method, seed)
+            x = load_projection(directory / label, settings["n"], d)
+            rows[label] = evaluate(x)
+        scores[str(d)] = rows
+        by_dimension[str(d)] = {}
+        for name in settings["original"]:
+            values = [row[name] for row in rows.values()]
+            by_dimension[str(d)][name] = describe(values) if None not in values else None
+        print(settings["split"], method, d, by_dimension[str(d)], flush=True)
+    return {"seeds": seeds, "scores": scores, "by_dimension": by_dimension}
 
 
 def prepared(args, split=None):
