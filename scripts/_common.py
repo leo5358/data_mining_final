@@ -15,10 +15,12 @@ from src.summary import COMPARISONS, METHODS, REPRESENTATIONS, describe, run_lab
 
 def options(description: str, *, stage: str = "run"):
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--demo", action="store_true", help="使用合成資料（MiniLM 首次仍需取得模型）")
+    parser.add_argument("--demo", action="store_true", help="使用合成資料（MiniLM 和 BGE 首次仍需取得模型）")
     parser.add_argument("--config", type=Path, default=ROOT / "configs/experiment.yaml")
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
-    if stage == "prepare":
+    if stage == "extensions":
+        parser.add_argument("--representation", choices=("minilm", "bge"), required=True)
+    elif stage == "prepare":
         parser.add_argument("--download", action="store_true", help="下載缺少的 CLINC150 檔案")
     elif stage in ("run", "summary", "geometry", "projections", "silhouette", "benchmark"):
         parser.add_argument("--representation", choices=REPRESENTATIONS, default="tfidf")

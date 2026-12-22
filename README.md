@@ -2,11 +2,13 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
-**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)**
+**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)　·　[AE、BGE 與白化](docs/EXTENSIONS.md)**
 
 MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 在 A 用兩種輸入都只需 2 維，但在未見領域中，兩種輸入的六個維度都未達標。固定在 32 維，MiniLM 的 PCA 和 UMAP 分別保留四組平均 96.98% 和 42.19% 的原始 P@15。
 
-目前支援 **TF-IDF 與 MiniLM** 的資料切分、向量快取、降維、語意與幾何評估、KMeans 與繪圖。TF-IDF 使用 TruncatedSVD，MiniLM 使用 PCA，兩者都能與高斯隨機投影和 UMAP 比較。
+**[延伸實驗](docs/EXTENSIONS.md)**　768 維 BGE 與 384 維 MiniLM 搭配 PCA，五組切分都在 32 維首次達標。A 的 32 維 P@15 分別為 86.25% 和 79.46%。MiniLM 的 Autoencoder 在 B1 則要到 64 維才達標。
+
+核心流程支援 **TF-IDF 與 MiniLM** 的資料切分、向量快取、降維、語意與幾何評估、KMeans 與繪圖。TF-IDF 使用 TruncatedSVD，MiniLM 使用 PCA，兩者都能與高斯隨機投影和 UMAP 比較。
 
 **[Setting A 的 UMAP 與幾何保真度](docs/UMAP_SETTING_A.md)**　兩種輸入的 UMAP 都在 2 維首次達到 95% 門檻。TF-IDF 和 MiniLM 分別保留原始 P@15 的 101.93% 和 99.24%。在固定的 4,500 句子集上，兩者的成對距離 Spearman 相關係數卻只有 0.135 和 0.181。
 
@@ -145,11 +147,28 @@ python scripts/11_benchmark_tables.py outputs/clinc150/A/with-umap/benchmark.jso
 
 第 10 步會固定數值運算庫的執行緒設定。請依序執行，完整計時會多次擬合 UMAP。省略 `--include-umap` 時，結果放在 A 目錄下。第 11 步核對完成狀態、種子和統計後，將 Markdown 表格印到終端機，加上 `--figure` 可另存圖表。各欄的計時範圍與判讀見[下游報告](docs/DOWNSTREAM.md)。
 
+### 延伸比較 · Autoencoder、768 維 BGE 與 PCA 白化
+
+第 12 步使用第 1 步的五組切分。兩種表示都使用 ONNX Runtime 和 Tokenizers，套件版本沿用 MiniLM 環境。首次執行會取得缺少的模型，BGE 模型檔約 416 MiB。第 12 步各自執行完整比較，無需先跑第 2–11 步。
+
+```sh
+python -m pip install -r requirements-minilm.txt
+python scripts/01_prepare_data.py --download
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python scripts/12_extensions.py --representation minilm
+python scripts/12_extensions.py --representation bge
+python scripts/13_extension_report.py
+```
+
+- 第 12 步在 `outputs/clinc150/extensions/` 寫入 `minilm.json` 和 `bge.json`。兩者都含各組原始分數、PCA 和白化 PCA。MiniLM 另含內層 PCA、AE 三種子的逐維結果、驗證索引和各輪重建誤差。
+- 第 13 步讀取兩份結果，核對設定、索引、向量快取鍵、維度與種子，再產生 `summary.json`、`tables.md` 和 `retention.png`。相同設定可直接重建圖表，無須重新編碼或訓練。原始資料和第 1 步索引需保留。
+- `--demo` 示範需在第 1、12、13 步都指定，第 1 步請省略 `--download`。兩種模型首次編碼仍需下載。詳細方法與數據見[延伸報告](docs/EXTENSIONS.md)。
+
 ### 命令列參數
 
 | 參數 | 用途 |
 |---|---|
-| `--representation` | 第 2–5、7–10 步選擇 `tfidf`（預設）或 `minilm` |
+| `--representation` | 第 2–5、7–10 步選擇 `tfidf`（預設）或 `minilm`。第 12 步須指定 `minilm` 或 `bge` |
 | `--split` | `A` 評估同領域新樣本，`B1` 至 `B4` 各保留三個未見領域 |
 | `--cross-domain` | 第 5、7 步一次比較 B1–B4，與 `--split`、`--method` 互斥 |
 | `--include-umap` | 第 5、8–10 步與第 7 步的跨領域模式在原本兩種方法外加入 UMAP |
@@ -164,11 +183,12 @@ python scripts/11_benchmark_tables.py outputs/clinc150/A/with-umap/benchmark.jso
 |---|---|
 | [data_loader.py](src/data_loader.py) | 版本檢查、排除 OOS、同文檢查、分層抽樣與跨領域切分 |
 | [embeddings.py](src/embeddings.py) | 僅用 Train 擬合 TF-IDF，記錄 Test 零向量與共同評估 ID |
-| [minilm.py](src/minilm.py) | 以固定版本的 MiniLM 編碼並驗證跨切分向量快取 |
+| [minilm.py](src/minilm.py) | 以固定版本的 MiniLM 或 BGE 編碼並驗證跨切分向量快取 |
 | [reducers.py](src/reducers.py) | 僅用 Train 擬合降維器，投影共同評估集 |
 | [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15、意圖中心對領域的 NMI、ARI，以及真實標籤的 Silhouette |
 | [geometry.py](src/geometry.py) | 固定 C 子集的 Trustworthiness、Continuity、距離 Spearman 相關係數與層級距離比 |
 | [downstream.py](src/downstream.py) | 逐句 KMeans、分類準確率、計時及實際陣列儲存量 |
+| [extensions.py](src/extensions.py) | 內層驗證切分、AE 早停、PCA 對照與延伸實驗核對 |
 | [summary.py](src/summary.py) | 驗證不同種子的結果是否可比，彙整分數、保留率、臨界維度與留出組的等權平均 |
 
 切分索引與重複清單位於 `data/splits/`，稀疏向量位於 `data/embeddings/`。變更切分或 TF-IDF 設定後需重跑第 1 步。各次結果依資料來源、切分、方法及種子區分，例如下列正式資料輸出。
@@ -185,4 +205,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-後續可依資源加入 768 維表示、Autoencoder 或參數消融。優先順序見 [研究計畫](PLAN.md)。
+後續可測試 UMAP 鄰居數或加入距離保留損失，檢查未見領域的結論對設定是否敏感。其他選做方向見[研究計畫](PLAN.md)。

@@ -63,7 +63,7 @@
 
 - **P0 · TF-IDF**　將原文交給 [`TfidfVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html)，採用 `analyzer="word"`、`ngram_range=(1, 2)`、`lowercase=True`、`norm="l2"`，其餘採 scikit-learn 1.10.0 預設值。各切分獨立擬合，快取鍵包含 Train ID 清單的雜湊與向量化設定。
 - **P0 · MiniLM**　使用 `sentence-transformers/all-MiniLM-L6-v2`（384 維）。逐句編碼並做 L2 正規化。固定模型版本、輸入格式和樣本 ID 後，可跨切分重用向量。
-- **P1 · 768 維對照**　擇一使用 `nomic-ai/nomic-embed-text-v1.5` 或 `BAAI/bge-base-en-v1.5`，記錄模型版本、前綴並對輸出做 L2 正規化。若採用 Nomic，再選做 Matryoshka（MRL）截斷對照。
+- **P1 · 768 維對照**　使用 `BAAI/bge-base-en-v1.5`，固定版本、不加前綴，取 CLS 向量並做 L2 正規化。
 
 ### 4.2 實驗範圍與優先順序
 
@@ -144,10 +144,11 @@ data_mining_final/
 ├── src/
 │   ├── data_loader.py          # A、B1–B4 切分與重複檢查
 │   ├── embeddings.py           # 輸入表示、零向量檢查與共同評估集
-│   ├── minilm.py               # 固定版本的 MiniLM 編碼與向量快取
+│   ├── minilm.py               # 固定版本的 MiniLM、BGE 編碼與向量快取
 │   ├── reducers.py             # Train 擬合、Test 投影
 │   ├── metrics.py              # 近鄰純度與意圖中心的領域對齊度
 │   ├── geometry.py             # 固定 C 子集的近鄰與成對距離指標
+│   ├── extensions.py           # 內層驗證、AE 與白化 PCA
 │   ├── downstream.py           # 分群、檢索與計時
 │   └── summary.py              # 多種子彙整與臨界維度
 ├── scripts/
@@ -161,7 +162,9 @@ data_mining_final/
 │   ├── 08_plot_projections.py  # 同一批 C 樣本的領域與意圖二維圖
 │   ├── 09_label_silhouette.py  # 共同評估集的真實標籤 Silhouette
 │   ├── 10_benchmark.py         # A 的分群、檢索、成本與分類
-│   └── 11_benchmark_tables.py  # 驗證各種子並重建下游表格
+│   ├── 11_benchmark_tables.py  # 驗證各種子並重建下游表格
+│   ├── 12_extensions.py        # MiniLM 與 BGE 的延伸比較
+│   └── 13_extension_report.py  # 重建延伸實驗彙整表與圖
 ├── outputs/                    # 各次實驗結果、彙整表與圖
 ├── PLAN.md
 ├── requirements.txt
@@ -196,5 +199,5 @@ data_mining_final/
 ### 第 4 週 · 下游驗證及延伸（P1 / P2）
 
 - [x] 完成 A 的 [RQ3 分群、近鄰檢索與成本比較](docs/DOWNSTREAM.md)，並在相同維度評估 Train → Test 的 k-NN 分類。
-- [ ] 視資源加入 768 維表示及 AE。
-- [ ] 視時間選做 P2 消融或視覺化，更新報告與 README，確認用保存的設定和索引可重現彙整表。
+- [x] 加入 [768 維 BGE 對照及 MiniLM Autoencoder](docs/EXTENSIONS.md)，完成五組切分和六個維度的比較。
+- [x] 選做 P2 的 PCA 白化消融，更新報告與 README，以保存的設定、索引和各次分數重建彙整表與保留曲線。

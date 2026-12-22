@@ -1,4 +1,4 @@
-"""Encode and cache the pinned MiniLM sentence vectors across dataset splits."""
+"""Encode and cache the pinned ONNX sentence vectors across dataset splits."""
 
 import json
 from hashlib import file_digest, sha256
@@ -19,7 +19,7 @@ def model_file(directory, config, name):
     def verify(candidate):
         with candidate.open("rb") as result:
             if file_digest(result, "sha256").hexdigest() != expected:
-                raise ValueError(f"{candidate} 的 SHA-256 與 MiniLM 設定不符。")
+                raise ValueError(f"{candidate} 的 SHA-256 與模型設定不符。")
 
     if path.is_file():
         verify(path)
@@ -36,12 +36,21 @@ def model_file(directory, config, name):
     return path
 
 
+def pool_tokens(hidden, attention_mask, pooling):
+    if pooling == "cls":
+        return hidden[:, 0, :]
+    if pooling == "mean":
+        mask = attention_mask.astype(np.float32)[..., None]
+        return (hidden * mask).sum(axis=1) / mask.sum(axis=1)
+    raise ValueError(f"未知的 pooling 設定 {pooling}")
+
+
 def encode(texts, config, model_directory):
     try:
         import onnxruntime as ort
         import tokenizers
     except ImportError as error:
-        raise ValueError("請先以 python -m pip install -r requirements-minilm.txt 安裝 MiniLM 相依套件。") from error
+        raise ValueError("請先以 python -m pip install -r requirements-minilm.txt 安裝 ONNX 相依套件。") from error
 
     tokenizer = tokenizers.Tokenizer.from_file(str(model_file(model_directory, config, "tokenizer.json")))
     tokenizer.enable_truncation(max_length=config["max_length"])
@@ -56,31 +65,37 @@ def encode(texts, config, model_directory):
     vectors = np.empty((len(texts), config["dimensions"]), dtype=np.float32)
     size = config["batch_size"]
     for start in range(0, len(texts), size):
-        batch = tokenizer.encode_batch(texts[start : start + size])
+        batch = tokenizer.encode_batch([config.get("prefix", "") + text
+                                        for text in texts[start : start + size]])
         inputs = {
             "input_ids": np.asarray([row.ids for row in batch], dtype=np.int64),
             "attention_mask": np.asarray([row.attention_mask for row in batch], dtype=np.int64),
             "token_type_ids": np.asarray([row.type_ids for row in batch], dtype=np.int64),
         }
         hidden, = session.run(["last_hidden_state"], inputs)
-        mask = inputs["attention_mask"].astype(np.float32)[..., None]
-        pooled = (hidden * mask).sum(axis=1) / mask.sum(axis=1)
+        pooled = pool_tokens(hidden, inputs["attention_mask"], config.get("pooling", "mean"))
         norms = np.linalg.norm(pooled, axis=1, keepdims=True)
         if not np.isfinite(norms).all() or (norms <= 0).any():
-            raise ValueError("MiniLM 產生零向量或非有限值。")
+            raise ValueError("模型產生零向量或非有限值。")
         vectors[start : start + len(batch)] = pooled / norms
 
     return vectors, {"onnxruntime": ort.__version__, "tokenizers": tokenizers.__version__}
 
 
-def cached_embeddings(rows, dataset_revision, config, directory, model_directory):
+def embedding_key(rows, dataset_revision, config):
     ids = [row.id for row in rows]
     if not ids or len(set(ids)) != len(ids):
-        raise ValueError("MiniLM 需要非空且 ID 不重複的資料。")
+        raise ValueError("向量快取需要非空且 ID 不重複的資料。")
     texts = [row.text for row in rows]
     # Include text and order so changing an utterance cannot reuse the old vector.
-    identity = ["minilm-onnx-v1", dataset_revision, config, list(zip(ids, texts, strict=True))]
-    key = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    schema = "minilm-onnx-v1" if "pooling" not in config else "sentence-onnx-v1"
+    identity = [schema, dataset_revision, config, list(zip(ids, texts, strict=True))]
+    return sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def cached_embeddings(rows, dataset_revision, config, directory, model_directory):
+    key = embedding_key(rows, dataset_revision, config)
+    ids = [row.id for row in rows]
     path = directory / f"{key}.npz"
 
     def validate(vectors):
@@ -90,27 +105,27 @@ def cached_embeddings(rows, dataset_revision, config, directory, model_directory
             or not np.isfinite(vectors).all()
             or not np.allclose(np.linalg.norm(vectors, axis=1), 1, rtol=0, atol=1e-6)
         ):
-            raise ValueError("MiniLM 快取的向量尺寸、型別或單位長度不符。")
+            raise ValueError("向量快取的向量尺寸、型別或單位長度不符。")
 
     if path.is_file():
         try:
             archive = np.load(path, allow_pickle=False)
             if not isinstance(archive, np.lib.npyio.NpzFile):
-                raise ValueError("MiniLM 快取格式須為 NPZ。")
+                raise ValueError("向量快取格式須為 NPZ。")
             with archive as cache:
                 vectors = cache["vectors"]
                 validate(vectors)
                 if cache["ids"].tolist() != ids:
-                    raise ValueError("MiniLM 快取的樣本 ID 或順序不符。")
+                    raise ValueError("向量快取的樣本 ID 或順序不符。")
                 runtime = json.loads(cache["runtime"].item())
                 if not isinstance(runtime, dict) or not all(runtime.get(k) for k in ("onnxruntime", "tokenizers")):
-                    raise ValueError("MiniLM 快取缺少版本資料。")
+                    raise ValueError("向量快取缺少版本資料。")
             return vectors, key, runtime
         except (BadZipFile, EOFError, OSError, ValueError, KeyError):
-            print(f"MiniLM 快取 {path} 無法使用，重新編碼。", flush=True)
+            print(f"向量快取 {path} 無法使用，重新編碼。", flush=True)
 
-    print(f"編碼 {len(rows):,} 筆 MiniLM 向量。", flush=True)
-    vectors, runtime = encode(texts, config, model_directory)
+    print(f"編碼 {len(rows):,} 筆句向量。", flush=True)
+    vectors, runtime = encode([row.text for row in rows], config, model_directory)
     validate(vectors)
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory) as temporary:
