@@ -201,3 +201,12 @@ data_mining_final/
 - [x] 完成 A 的 [RQ3 分群、近鄰檢索與成本比較](docs/DOWNSTREAM.md)，並在相同維度評估 Train → Test 的 k-NN 分類。
 - [x] 加入 [768 維 BGE 對照及 MiniLM Autoencoder](docs/EXTENSIONS.md)，完成五組切分和六個維度的比較。
 - [x] 選做 P2 的 PCA 白化消融，更新報告與 README，以保存的設定、索引和各次分數重建彙整表與保留曲線。
+
+## 8. 補充實驗 · Intent 與 Domain 的結構檢查
+
+詳見[補充實驗計畫](docs/SUPPLEMENTARY_PLAN.md)。本輪針對 RQ1、RQ3、RQ4 的判讀做事後敏感度分析，保留原始平均連結結果與 RQ2 的 `d₉₅` 定義。
+
+- [ ] S1 在 A 的同一批句子上，比較 10 個 Domain 與 150 個 Intent 的 KMeans 分群。
+- [ ] S2 在 A、B1–B4 固定意圖中心，比較平均連結與 Ward 的分群大小、NMI 和 ARI。
+- [ ] S3 在同一批中心量測跨意圖的同領域近鄰比例，對照隨機期望與降維前後變化。
+- [ ] 核對完整結果，重建圖表並將限制寫入核心報告。Qwen3 視共用向量的可用性另做。
