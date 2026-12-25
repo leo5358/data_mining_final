@@ -53,15 +53,25 @@ def agreement(labels, predicted):
     }
 
 
-def domain_alignment(x, intents, domains):
-    """Cluster intent centroids into the number of domains present in this split."""
-    _, first, group, counts = np.unique(
+def intent_centers(x, intents, domains):
+    """Return mean vectors, sorted intent names and one domain per intent."""
+    if x.shape[0] != len(intents) or len(intents) != len(domains):
+        raise ValueError("向量和標籤未對齊。")
+    names, first, group, counts = np.unique(
         intents, return_index=True, return_inverse=True, return_counts=True
     )
     # Each row of this sparse matrix computes one intent's mean.
     weights = csr_matrix((1.0 / counts[group], (group, np.arange(len(group)))))
     centers = weights @ x
     targets = np.asarray(domains)[first]
+    if not np.array_equal(targets[group], domains):
+        raise ValueError("同一意圖不能對應多個領域。")
+    return centers, names, targets
+
+
+def domain_alignment(x, intents, domains):
+    """Cluster intent centroids into the number of domains present in this split."""
+    centers, _, targets = intent_centers(x, intents, domains)
     model = AgglomerativeClustering(
         n_clusters=len(set(targets)), metric="precomputed", linkage="average"
     )

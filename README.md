@@ -2,11 +2,13 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
-**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)　·　[AE、BGE 與白化](docs/EXTENSIONS.md)**
+**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)　·　[AE、BGE 與白化](docs/EXTENSIONS.md)　·　[領域結構檢查](docs/DOMAIN_DIAGNOSTICS.md)**
 
 MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 在 A 用兩種輸入都只需 2 維，但在未見領域中，兩種輸入的六個維度都未達標。固定在 32 維，MiniLM 的 PCA 和 UMAP 分別保留四組平均 96.98% 和 42.19% 的原始 P@15。
 
 **[延伸實驗](docs/EXTENSIONS.md)**　768 維 BGE 與 384 維 MiniLM 搭配 PCA，五組切分都在 32 維首次達標。A 的 32 維 P@15 分別為 86.25% 和 79.46%。MiniLM 的 Autoencoder 在 B1 則要到 64 維才達標。
+
+**[補充實驗 S1–S3](docs/DOMAIN_DIAGNOSTICS.md)**　在四組未見領域中，MiniLM 和 BGE 的 PCA 32 維都保留了至少 95% 的同意圖近鄰純度。但排除同意圖後，兩模型最近五個意圖中心的同領域比例平均分別下降 10.78 和 12.56 個百分點。
 
 核心流程支援 **TF-IDF 與 MiniLM** 的資料切分、向量快取、降維、語意與幾何評估、KMeans 與繪圖。TF-IDF 使用 TruncatedSVD，MiniLM 使用 PCA，兩者都能與高斯隨機投影和 UMAP 比較。
 
@@ -164,6 +166,18 @@ python scripts/13_extension_report.py
 - 第 13 步讀取兩份結果，核對設定、索引、向量快取鍵、維度與種子，再產生 `summary.json`、`tables.md` 和 `retention.png`。相同設定可直接重建圖表，無須重新編碼或訓練。原始資料和第 1 步索引需保留。
 - `--demo` 示範需在第 1、12、13 步都指定，第 1 步請省略 `--download`。兩種模型首次編碼仍需下載。詳細方法與數據見[延伸報告](docs/EXTENSIONS.md)。
 
+### S1–S3 · 意圖與領域分群、連結方式及同領域近鄰
+
+完成第 1 步、安裝 `requirements-minilm.txt` 後即可執行。第 14 步可建立或重用 MiniLM 和 BGE 快取，首次編碼需要取得模型。若使用示範資料，請在第 1、14、15 步都指定 `--demo`。
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python scripts/14_domain_diagnostics.py
+python scripts/15_domain_report.py
+```
+
+第 14 步在 `outputs/clinc150/domain-diagnostics/` 產生 `runs.json`。第 15 步檢查切分、種子與快取鍵，重建 `summary.json`、`tables.md`、`linkage.png` 和 `neighbors.png`。可直接查看[完整數據](docs/DOMAIN_TABLES.md)。
+
 ### 命令列參數
 
 | 參數 | 用途 |
@@ -188,6 +202,7 @@ python scripts/13_extension_report.py
 | [metrics.py](src/metrics.py) | 測試集內排除自身的 P@5、P@15、意圖中心對領域的 NMI、ARI，以及真實標籤的 Silhouette |
 | [geometry.py](src/geometry.py) | 固定 C 子集的 Trustworthiness、Continuity、距離 Spearman 相關係數與層級距離比 |
 | [downstream.py](src/downstream.py) | 逐句 KMeans、分類準確率、計時及實際陣列儲存量 |
+| [domain_diagnostics.py](src/domain_diagnostics.py) | 分群交叉評分、意圖中心平均連結與 Ward、同領域近鄰及配對差值 |
 | [extensions.py](src/extensions.py) | 內層驗證切分、AE 早停、PCA 對照與延伸實驗核對 |
 | [summary.py](src/summary.py) | 驗證不同種子的結果是否可比，彙整分數、保留率、臨界維度與留出組的等權平均 |
 

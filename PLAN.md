@@ -148,6 +148,7 @@ data_mining_final/
 │   ├── reducers.py             # Train 擬合、Test 投影
 │   ├── metrics.py              # 近鄰純度與意圖中心的領域對齊度
 │   ├── geometry.py             # 固定 C 子集的近鄰與成對距離指標
+│   ├── domain_diagnostics.py   # 逐句分群、領域連結方式與近鄰分析
 │   ├── extensions.py           # 內層驗證、AE 與白化 PCA
 │   ├── downstream.py           # 分群、檢索與計時
 │   └── summary.py              # 多種子彙整與臨界維度
@@ -164,7 +165,9 @@ data_mining_final/
 │   ├── 10_benchmark.py         # A 的分群、檢索、成本與分類
 │   ├── 11_benchmark_tables.py  # 驗證各種子並重建下游表格
 │   ├── 12_extensions.py        # MiniLM 與 BGE 的延伸比較
-│   └── 13_extension_report.py  # 重建延伸實驗彙整表與圖
+│   ├── 13_extension_report.py  # 重建延伸實驗彙整表與圖
+│   ├── 14_domain_diagnostics.py # S1–S3 逐次分數
+│   └── 15_domain_report.py      # 補充實驗彙整表與圖
 ├── outputs/                    # 各次實驗結果、彙整表與圖
 ├── PLAN.md
 ├── requirements.txt
@@ -204,9 +207,11 @@ data_mining_final/
 
 ## 8. 補充實驗 · Intent 與 Domain 的結構檢查
 
-詳見[補充實驗計畫](docs/SUPPLEMENTARY_PLAN.md)。本輪針對 RQ1、RQ3、RQ4 的判讀做事後敏感度分析，保留原始平均連結結果與 RQ2 的 `d₉₅` 定義。
+詳見[補充實驗計畫](docs/SUPPLEMENTARY_PLAN.md)、[正式報告](docs/DOMAIN_DIAGNOSTICS.md)與[逐組數據](docs/DOMAIN_TABLES.md)。本輪針對 RQ1、RQ3、RQ4 的判讀做事後敏感度分析，保留原始平均連結結果與 RQ2 的 `d₉₅` 定義。
 
-- [ ] S1 在 A 的同一批句子上，比較 10 個 Domain 與 150 個 Intent 的 KMeans 分群。
-- [ ] S2 在 A、B1–B4 固定意圖中心，比較平均連結與 Ward 的分群大小、NMI 和 ARI。
-- [ ] S3 在同一批中心量測跨意圖的同領域近鄰比例，對照隨機期望與降維前後變化。
-- [ ] 核對完整結果，重建圖表並將限制寫入核心報告。Qwen3 視共用向量的可用性另做。
+- [x] S1 在 A 的同一批句子上，比較 10 個 Domain 與 150 個 Intent 的 KMeans 分群。
+- [x] S2 在 A、B1–B4 固定意圖中心，比較平均連結與 Ward 的分群大小、NMI 和 ARI。
+- [x] S3 在同一批中心量測跨意圖的同領域近鄰比例，對照隨機期望與降維前後變化。
+- [x] 核對完整結果，重建圖表並將限制寫入核心報告。
+
+選做的 Qwen3 尚缺可核對樣本 ID 的共用向量，本輪未執行。

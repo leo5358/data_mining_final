@@ -1,6 +1,6 @@
 # 補充實驗計畫｜CLINC150 的領域結構有多穩定？
 
-[主計畫](../PLAN.md) · [核心報告](CORE_REPORT.md) · [下游分群](DOWNSTREAM.md) · [BGE 對照](EXTENSIONS.md)
+[正式報告](DOMAIN_DIAGNOSTICS.md) · [逐組數據](DOMAIN_TABLES.md) · [主計畫](../PLAN.md) · [核心報告](CORE_REPORT.md) · [下游分群](DOWNSTREAM.md) · [BGE 對照](EXTENSIONS.md)
 
 **要回答的問題**　當降維後的同意圖近鄰仍然很多，領域分群分數卻很低，這個現象有多少取決於標籤粒度、分群方法，以及降維後的局部鄰域變化？
 
@@ -60,7 +60,7 @@
 
 ## 執行順序與驗收
 
-下列檔案為預計新增的正式流程。本機的 `outputs/domain-check/` 僅供試跑核對，正式版本應能從專案設定與資料獨立重建。
+S1–S3 已依下列步驟完成，第 15 步 `scripts/15_domain_report.py` 負責檢查與彙整。本機的 `outputs/domain-check/` 僅供試跑核對，正式版本應能從專案設定與資料獨立重建。
 
 | 順序 | 工作 | 完成條件 |
 |---|---|---|
