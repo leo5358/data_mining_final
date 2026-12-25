@@ -2,6 +2,10 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
+**[個人 Demo 口試稿 PDF](docs/DEMO_SCRIPT.pdf)　·　[小組影片口播稿 PDF](docs/VIDEO_SCRIPT.pdf)**
+
+口試稿用兩句轉帳需求示範降維前後的差別，後兩頁附九題問答與操作指令。影片稿提供約 70 秒及 30 秒兩個版本，另附小組串場和配時範例。
+
 **[個人期末報告 PDF](docs/FINAL_REPORT.pdf)　·　[TF-IDF 同距修正與重算](docs/TFIDF_RECHECK.md)**
 
 **[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)　·　[AE、BGE 與白化](docs/EXTENSIONS.md)　·　[領域結構檢查](docs/DOMAIN_DIAGNOSTICS.md)**
@@ -41,7 +45,7 @@ make demo-real
 
 TF-IDF 的同距判定已改用稀疏單位向量的內積。第 2 步將距離版本及各維度投影的 SHA-256 寫入實驗紀錄。第 3、7、8、9 步讀座標時會核對檔案內容。舊檔若缺少雜湊、版本過舊或內容不符，請用相同切分、方法與種子重跑第 2 步。`--run-missing` 只補缺少紀錄的實驗，請勿混用不同批次。可參考[獨立工作目錄範例](docs/TFIDF_RECHECK.md)保留舊結果。
 
-在專案根目錄用 `xelatex -output-directory=docs docs/FINAL_REPORT.tex` 可重建報告，需安裝 XeLaTeX、xeCJK 和 TeX Gyre Heros。
+在專案根目錄用 `xelatex -output-directory=docs docs/FINAL_REPORT.tex` 可重建報告。將檔名換成 `DEMO_SCRIPT.tex` 或 `VIDEO_SCRIPT.tex` 可重建兩份講稿。兩者共用 `docs/speaking.sty`，需安裝 XeLaTeX、xeCJK 和 TeX Gyre Heros。
 
 ## 快速開始
 

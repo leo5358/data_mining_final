@@ -1,0 +1,41 @@
+\ProvidesPackage{docs/speaking}[2026/12/25 CLINC150 speaking notes]
+\RequirePackage[a4paper,top=24mm,bottom=23mm,left=21mm,right=21mm,headheight=17pt,headsep=8mm,footskip=12mm]{geometry}
+\RequirePackage{fix-cm,xeCJK,xcolor,fancyhdr,booktabs,hyperref}
+\setmainfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf]
+\setmonofont{lmmono10-regular.otf}
+\IfFontExistsTF{PingFang TC}{\setCJKmonofont{PingFang TC}\setCJKmainfont{PingFang TC}[AutoFakeBold=2]}{\setCJKmonofont{FandolHei-Regular.otf}\setCJKmainfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]}
+\definecolor{ink}{HTML}{172F43}
+\definecolor{slate}{HTML}{435F72}
+\definecolor{mist}{HTML}{EDF3F6}
+\definecolor{teal}{HTML}{00695F}
+\definecolor{rust}{HTML}{A44320}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\bfseries\color{accent}CLINC150\quad / \quad\seriesname}
+\fancyhead[R]{\small\color{slate}資料探勘　／　第 5 組}
+\fancyfoot[L]{\footnotesize\color{slate}\footertext}
+\fancyfoot[R]{\small\bfseries\color{accent}\thepage\quad / \quad\totalpages}
+\renewcommand{\headrulewidth}{0.7pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{.55em}
+\setlength{\fboxsep}{9pt}
+\linespread{1.19}
+\newcommand{\titleline}[2]{\pdfbookmark[1]{#1}{#2}{\fontsize{23}{30}\selectfont\bfseries #1\par}}
+\newcommand{\lead}[1]{{\color{slate}\small #1\par}}
+\newcommand{\cue}[2]{\par\addvspace{9pt}{\color{accent}\bfseries #1\quad #2\par}\nobreak}
+\newcommand{\key}[1]{{\color{accent}\bfseries #1}}
+\newcommand{\note}[1]{\par\addvspace{8pt}\noindent\colorbox{mist}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small #1}}\par}
+\newcommand{\linkto}[2]{\href{https://github.com/leo5358/data_mining_final/blob/main/#1}{\textcolor{accent}{\underline{#2}}}}
+\newcommand{\barrow}[4]{\par\noindent\makebox[31mm][l]{\bfseries #1}\makebox[96mm][l]{\rlap{\textcolor{mist}{\rule{96mm}{8pt}}}\textcolor{#2}{\rule{#3mm}{8pt}}}\hspace{4mm}\textbf{#4}\par}
+\AtBeginDocument{\fontsize{13.5}{16.4}\selectfont\color{ink}\raggedbottom}
+
+\newcommand{\squares}[2]{\begingroup\count255=0\relax
+\loop\ifnum\count255<#1\textcolor{#2}{\rule{3.1mm}{3.1mm}}\hspace{1mm}\advance\count255 by 1\repeat\endgroup}
+\newcommand{\examplegrid}{%
+\par\medskip{\small\color{slate}每格代表一句。綠色是轉帳，橘色是其他需求。依類別排在一起。\par}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllr@{}}
+\toprule
+\small 測試句 & \small 壓縮前 & \small 壓縮後的 15 個近鄰 & \small 轉帳句數\\
+\midrule
+\small 自己的帳戶互轉 & 15/15 & \squares{15}{teal} & \textbf{15/15}\\
+\small 匯五十塊給 Carrie & 15/15 & \squares{3}{teal}\squares{12}{rust} & \textbf{3/15}\\
+\bottomrule
+\end{tabular*}\par}
