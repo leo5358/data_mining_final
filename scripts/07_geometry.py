@@ -2,13 +2,22 @@
 
 import numpy as np
 from _common import (
-    input_vectors, measure_method, options, prepared, projection_settings, write_json,
+    input_vectors,
+    measure_method,
+    options,
+    prepared,
+    projection_settings,
+    write_json,
 )
 from matplotlib.figure import Figure
 
 from src.geometry import Geometry, geometry_indices
 from src.summary import (
-    METHODS, REPRESENTATIONS, method_seeds, summarize_held_out_geometry,
+    METHODS,
+    REPRESENTATIONS,
+    method_seeds,
+    run_label,
+    summarize_held_out_geometry,
     validate_grid,
 )
 
@@ -31,6 +40,9 @@ def measure_split(args, split, plan):
         # Keep the single-method files independent of optional comparisons.
         fields = {key: value for key, value in settings.items()
                   if method == "umap" or not key.startswith("umap_")}
+        fields["projection_sha256"] = {
+            run_label(method, s): settings["projection_sha256"][run_label(method, s)] for s in seeds
+        }
         output = directory / "geometry" / f"{method}.json"
         write_json(output, {**fields, "method": method, **result})
         print(output)

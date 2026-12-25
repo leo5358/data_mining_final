@@ -13,7 +13,13 @@ import yaml
 from scipy.sparse import csr_matrix
 from sklearn.metrics import silhouette_score
 
-from src.data_loader import Sample, demo_samples, load_clinc, split_samples, stratified_ids
+from src.data_loader import (
+    Sample,
+    demo_samples,
+    load_clinc,
+    split_samples,
+    stratified_ids,
+)
 from src.embeddings import prepare_tfidf
 from src.metrics import domain_alignment, label_silhouettes, neighborhood_purity
 from src.reducers import project
@@ -137,6 +143,13 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(np.load(output / "d2.npy").shape, (120, 2))
             self.assertTrue((output / "structure.png").read_bytes().startswith(b"\x89PNG"))
             self.assertFalse((Path(tmp) / "data/clinc150").exists())
+            path = output / "d32.npy"
+            self.assertEqual(report["projection_sha256"]["32"], hashlib.sha256(path.read_bytes()).hexdigest())
+            np.save(path, np.ones_like(np.load(path)))
+            self.assertIn("SHA-256", run(3, check=False).stderr)
+            report.pop("projection_sha256")
+            (output / "reduction.json").write_text(json.dumps(report))
+            self.assertIn("缺少 SHA-256", run(3, check=False).stderr)
             report["key"] = "stale"
             (output / "reduction.json").write_text(json.dumps(report))
             rejected = run(3, check=False)

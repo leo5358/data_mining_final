@@ -32,6 +32,9 @@ class MiniLMTests(unittest.TestCase):
             vectors = np.eye(2, dtype=np.float32)
             runtime = {"onnxruntime": "test", "tokenizers": "test"}
             with patch("src.minilm.encode", return_value=(vectors, runtime)) as encode:
+                with self.assertRaises(FileNotFoundError):
+                    cached_embeddings(rows, "rev", config, directory, directory, cache_only=True)
+                encode.assert_not_called()
                 result, key, _ = cached_embeddings(rows, "rev", config, directory, directory)
                 hit, same_key, metadata = cached_embeddings(rows, "rev", config, directory, directory)
                 self.assertEqual(key, same_key)
@@ -45,6 +48,8 @@ class MiniLMTests(unittest.TestCase):
                 self.assertEqual(encode.call_count, 2)
 
                 (directory / f"{changed_key}.npz").write_bytes(b"")
+                with self.assertRaisesRegex(ValueError, "快取損毀"):
+                    cached_embeddings(rows, "rev", config, directory, directory, cache_only=True)
                 recovered, _, _ = cached_embeddings(rows, "rev", config, directory, directory)
                 self.assertEqual(encode.call_count, 3)
                 np.testing.assert_array_equal(recovered, vectors)
@@ -56,9 +61,11 @@ class MiniLMTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            with patch("src.minilm.urlopen", return_value=io.BytesIO(b"truncated")):
-                with self.assertRaisesRegex(ValueError, "SHA-256"):
-                    model_file(directory, config, "onnx/model.onnx")
+            with (
+                patch("src.minilm.urlopen", return_value=io.BytesIO(b"truncated")),
+                self.assertRaisesRegex(ValueError, "SHA-256"),
+            ):
+                model_file(directory, config, "onnx/model.onnx")
             self.assertFalse((directory / "revision/model.onnx").exists())
 
             with patch("src.minilm.urlopen", return_value=io.BytesIO(payload)) as download:

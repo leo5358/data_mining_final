@@ -81,7 +81,7 @@ def benchmark(train, common, meta, train_labels, cfg, method, dimension, seed):
 
     clusters = {}
     for state in cfg["seeds"] if seed is None else [seed]:
-        def cluster():
+        def cluster(state=state):
             model = KMeans(n_clusters=len(set(intents)), random_state=state,
                            n_init=cfg["downstream"]["n_init"])
             return model.fit_predict(common)

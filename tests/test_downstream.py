@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
-from scipy.sparse import csr_matrix
+from scipy.sparse import block_diag, csr_matrix
 from sklearn.metrics.pairwise import euclidean_distances
 
 from src.data_loader import sample_hash
@@ -32,6 +32,19 @@ class BenchmarkTests(unittest.TestCase):
             np.testing.assert_array_equal(exact_neighbors(matrix, ids, 15), expected)
         with self.assertRaises(ValueError):
             exact_neighbors(x, ["dup"] * len(x), 1)
+
+    def test_disjoint_unit_vectors_use_hash_order_for_both_search_modes(self):
+        rows = [csr_matrix(np.ones((1, d)) / np.sqrt(d)) for d in range(1, 21)]
+        x = block_diag(rows, format="csr")
+        ids = [str(i) for i in range(20)]
+        order = sorted(range(20), key=lambda i: sample_hash(42, ids[i]))
+        expected = [[j for j in order if j != i][:15] for i in range(20)]
+        np.testing.assert_array_equal(exact_neighbors(x, ids, 15), expected)
+        np.testing.assert_array_equal(exact_neighbors(x[1:], ids[1:], 15, queries=x[:1]) + 1,
+                                      [expected[0]])
+        # Non-unit lengths still matter even when all dot products are zero.
+        scaled = x.multiply(np.arange(1, 21)[:, None]).tocsr()
+        np.testing.assert_array_equal(exact_neighbors(scaled, ids, 3)[0], [1, 2, 3])
 
     def test_train_queries_vote_only_among_tied_winners(self):
         train = np.arange(5, dtype=float)[:, None]
@@ -72,7 +85,7 @@ class BenchmarkTests(unittest.TestCase):
             def run(script, *args):
                 return subprocess.run(
                     [sys.executable, str(ROOT / "scripts" / script), "--demo", "--work-dir", tmp, *args],
-                    cwd=tmp, capture_output=True, text=True,
+                    cwd=tmp, capture_output=True, text=True, check=False,
                 )
 
             run("01_prepare_data.py").check_returncode()
@@ -97,7 +110,7 @@ class BenchmarkTests(unittest.TestCase):
             def tables():
                 return subprocess.run(
                     [sys.executable, str(ROOT / "scripts/11_benchmark_tables.py"), str(path)],
-                    cwd=tmp, capture_output=True, text=True,
+                    cwd=tmp, capture_output=True, text=True, check=False,
                 )
 
             output = tables()

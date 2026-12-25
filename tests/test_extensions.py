@@ -13,7 +13,13 @@ import yaml
 from sklearn.decomposition import PCA
 
 from src.data_loader import Sample, demo_samples
-from src.extensions import check_history, encode_bottleneck, evaluate_split, inner_split, train_encoder
+from src.extensions import (
+    check_history,
+    encode_bottleneck,
+    evaluate_split,
+    inner_split,
+    train_encoder,
+)
 from src.minilm import cached_embeddings, embedding_key, pool_tokens
 
 ROOT = Path(__file__).resolve().parents[1]

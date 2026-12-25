@@ -4,8 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import URLError
 
-from _common import minilm_rows, options, prepared, write_json
 import sklearn
+from _common import minilm_rows, options, prepared, write_json
 
 from src.metrics import semantic_scores
 from src.minilm import cached_embeddings, evaluation_sets

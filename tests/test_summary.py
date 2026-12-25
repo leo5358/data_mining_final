@@ -11,6 +11,7 @@ from statistics import mean
 
 import yaml
 
+from src.distances import TFIDF_DISTANCE
 from src.summary import summarize, summarize_held_out, summarize_held_out_geometry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,7 @@ class SummaryTests(unittest.TestCase):
             for seed, purity in [(11, 0.75), (23, 0.77)]:
                 self.reports[f"{method}-{seed}"] = {
                     "method": method,
+                    "tfidf_distance": TFIDF_DISTANCE,
                     "seed": seed,
                     "n": 20,
                     "sklearn": "1.10.0",
@@ -91,6 +93,7 @@ class SummaryTests(unittest.TestCase):
         report = self.reports["rp-23"]
         for field, value in [
             ("key", "stale"),
+            ("tfidf_distance", "old"),
             ("split", "B2"),
             ("seed", 42),
             ("method", "svd"),
@@ -130,6 +133,7 @@ class SummaryTests(unittest.TestCase):
                    "spearman": None if name == "B1" else {"mean": 0.5, "sd": 0.1}}
             return {
                 **self.manifest, **self.cfg, "representation": "tfidf", "split": name,
+                "tfidf_distance": TFIDF_DISTANCE,
                 "geometry_n": n, "dimensions": [8], "sklearn": "test", "k": 15,
                 "status": "complete", "original": {"continuity": 1, "spearman": 1},
                 "methods": {"svd": {"by_dimension": {"8": row}}},
@@ -138,6 +142,7 @@ class SummaryTests(unittest.TestCase):
         groups = {"B1": ["alpha"], "B2": ["beta"]}
         splits = {"B1": split("B1", 45, 0.5), "B2": split("B2", 90, 1)}
         report = summarize_held_out_geometry(splits, groups)
+        self.assertEqual(report["tfidf_distance"], TFIDF_DISTANCE)
         means = report["equal_weight_mean"]
         self.assertEqual(means["original"]["spearman"], 1)
         self.assertEqual(means["by_method"]["svd"]["8"], {"continuity": 0.75, "spearman": None})
@@ -159,6 +164,12 @@ class SummaryTests(unittest.TestCase):
                 run["scores"]["original"]["purity@15"] = baseline
             summaries[split] = summarize(self.reports, manifests[split], self.cfg)
         report = summarize_held_out(summaries, groups)
+        self.assertEqual(report["tfidf_distance"], TFIDF_DISTANCE)
+        for split in groups:
+            old = summaries[split].copy()
+            old.pop("tfidf_distance")
+            with self.assertRaisesRegex(ValueError, "tfidf_distance"):
+                summarize_held_out({**summaries, split: old}, groups)
         point = report["equal_weight_mean"]["by_method"]["svd"]["8"]
         self.assertAlmostEqual(point["retention"], mean([0.76 / 0.8, 0.76 / 0.4]))
 
@@ -233,6 +244,8 @@ class SummaryCommandTests(unittest.TestCase):
             self.assertEqual(geometry["held_out_domains"], cfg["splits"]["held_out"])
             self.assertEqual(geometry["splits"]["B2"]["geometry_n"], 36)
             single = json.loads((out / "geometry/rp.json").read_text())
+            self.assertEqual(set(single["projection_sha256"]), {"rp-42"})
+            self.assertEqual(set(geometry["splits"]["B2"]["projection_sha256"]), {"svd-42", "rp-42"})
             self.assertEqual(geometry["splits"]["B2"]["methods"]["rp"]["scores"], single["scores"])
             self.assertEqual(set(geometry["equal_weight_mean"]["by_method"]), {"svd", "rp"})
 
@@ -247,6 +260,11 @@ class SummaryCommandTests(unittest.TestCase):
             for flags in [("--cross-domain", "--split", "A"), ("--cross-domain", "--method", "svd"),
                           ("--include-umap",)]:
                 self.assertNotEqual(run("07_geometry.py", *flags, check=False).returncode, 0)
+
+            other = out / "svd-42/d2.npy"
+            (out / "rp-42/d2.npy").write_bytes(other.read_bytes())
+            for script in ("08_plot_projections.py", "09_label_silhouette.py"):
+                self.assertIn("SHA-256", run(script, "--split", "B2", check=False).stderr)
 
             path.write_text('{"status": "failed"}')
             rejected = run(step, "--split", "B2", "--run-missing", check=False)

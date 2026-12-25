@@ -1,5 +1,7 @@
 # CLINC150 未見領域的 TF-IDF 降維結果
 
+> 本頁保留原實驗紀錄，TF-IDF 用修正前的同距排序。新版基準與 SVD、RP 的保留率見[重算結果](TFIDF_RECHECK.md)。MiniLM 不受這項修正影響。
+
 在 B1–B4 的未見領域測試中，128 維的 Gaussian Random Projection（RP）平均保留原始 P@15 的 **93.24%**，TruncatedSVD 保留 **54.94%**。兩種方法在四組的六個受測維度均未達 95%，因此各組的 `d₉₅` 皆記為「受測範圍內未達標」。
 
 ![四組留出切分的 P@15 保留率與領域 NMI 變化。128 維時，RP 的四組保留率皆接近 95%，B1 的領域 NMI 仍低於原始空間。](figures/tfidf-cross-domain.png)

@@ -1,5 +1,6 @@
 """Setting C geometry and reuse of projected coordinates."""
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -110,5 +111,11 @@ class GeometryTests(unittest.TestCase):
             path = out / "svd-11/d2.npy"
             expected = g.evaluate(np.load(path)[indices])
             self.assertEqual(result["scores"]["2"]["svd-11"], expected)
+            np.save(path, np.zeros((120, 2)))
+            self.assertIn("SHA-256", run(7, check=False).stderr)
             np.save(path, np.zeros((80, 2)))
+            metadata = path.parent / "reduction.json"
+            run_info = json.loads(metadata.read_text())
+            run_info["projection_sha256"]["2"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            metadata.write_text(json.dumps(run_info))
             self.assertIn("投影維度", run(7, check=False).stderr)

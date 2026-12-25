@@ -3,6 +3,7 @@
 from math import isfinite
 from statistics import mean, stdev
 
+from .distances import TFIDF_DISTANCE
 from .reducers import UMAP_PACKAGES, UMAP_PARAMS, umap_params
 
 REPRESENTATIONS = {"tfidf": "TF-IDF", "minilm": "MiniLM"}
@@ -67,13 +68,17 @@ def run_settings(manifest, cfg, representation):
     }
     if representation == "minilm":
         settings["minilm"] = cfg["minilm"]
+    else:
+        settings["tfidf_distance"] = TFIDF_DISTANCE
     return settings
 
 
 def validate_run(run, expected, method, seed):
     label = run_label(method, seed)
-    if not isinstance(run, dict):
+    if run is None:
         raise ValueError(f"缺少 {label}，請使用 --run-missing 補跑。")
+    if not isinstance(run, dict) or not run:
+        raise ValueError(f"{label} 的實驗紀錄格式錯誤。")
     # Older TF-IDF runs predate the representation field.
     actual = {"representation": "tfidf", **run}
     for field, value in {**expected, "method": method, "seed": seed}.items():
@@ -175,6 +180,8 @@ def _held_out_settings(splits, held_out, *extra):
     if "umap" in first["methods"]:
         fields.extend(["umap_params", "umap_runtime"])
     settings = {field: first[field] for field in fields}
+    if first["representation"] == "tfidf":
+        settings["tfidf_distance"] = TFIDF_DISTANCE
     for split, report in splits.items():
         if report["methods"].keys() != first["methods"].keys():
             raise ValueError(f"{split} 的降維方法與其他留出組不一致。")

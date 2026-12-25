@@ -80,8 +80,9 @@ def main():
     indices = geometry_indices(meta)
     coords = {}
     for method, seeds in plan.items():
-        directory = args.output / run_label(method, seeds[0])
-        coords[method] = load_projection(directory, settings["n"], 2)[indices]
+        label = run_label(method, seeds[0])
+        hashes = settings["projection_sha256"][label]
+        coords[method] = load_projection(args.output / label, settings["n"], 2, hashes)[indices]
     output = args.output / "with-umap" if args.include_umap else args.output
     output.mkdir(parents=True, exist_ok=True)
     path = output / "projections.png"

@@ -10,7 +10,14 @@ from _common import options, prepared, write_json
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
-from src.summary import METHODS, REPRESENTATIONS, method_seeds, run_label, summarize, summarize_held_out
+from src.summary import (
+    METHODS,
+    REPRESENTATIONS,
+    method_seeds,
+    run_label,
+    summarize,
+    summarize_held_out,
+)
 
 
 def collect(args):

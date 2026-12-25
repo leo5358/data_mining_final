@@ -93,7 +93,7 @@ def embedding_key(rows, dataset_revision, config):
     return sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
-def cached_embeddings(rows, dataset_revision, config, directory, model_directory):
+def cached_embeddings(rows, dataset_revision, config, directory, model_directory, *, cache_only=False):
     key = embedding_key(rows, dataset_revision, config)
     ids = [row.id for row in rows]
     path = directory / f"{key}.npz"
@@ -111,7 +111,7 @@ def cached_embeddings(rows, dataset_revision, config, directory, model_directory
         try:
             archive = np.load(path, allow_pickle=False)
             if not isinstance(archive, np.lib.npyio.NpzFile):
-                raise ValueError("向量快取格式須為 NPZ。")
+                raise TypeError("向量快取格式須為 NPZ。")
             with archive as cache:
                 vectors = cache["vectors"]
                 validate(vectors)
@@ -121,8 +121,13 @@ def cached_embeddings(rows, dataset_revision, config, directory, model_directory
                 if not isinstance(runtime, dict) or not all(runtime.get(k) for k in ("onnxruntime", "tokenizers")):
                     raise ValueError("向量快取缺少版本資料。")
             return vectors, key, runtime
-        except (BadZipFile, EOFError, OSError, ValueError, KeyError):
+        except (BadZipFile, EOFError, OSError, ValueError, KeyError, TypeError):
+            if cache_only:
+                raise ValueError("MiniLM 快取損毀，請先執行 scripts/06_run_minilm.py。")
             print(f"向量快取 {path} 無法使用，重新編碼。", flush=True)
+
+    if cache_only:
+        raise FileNotFoundError("缺少 MiniLM 快取，請先執行 scripts/06_run_minilm.py。")
 
     print(f"編碼 {len(rows):,} 筆句向量。", flush=True)
     vectors, runtime = encode([row.text for row in rows], config, model_directory)

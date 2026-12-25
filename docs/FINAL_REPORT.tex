@@ -1,0 +1,89 @@
+% Build from the repository root with XeLaTeX.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm,headheight=15pt,headsep=9mm]{geometry}
+\usepackage{xeCJK,graphicx,booktabs,xcolor,fancyhdr,hyperref}
+\setmainfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf]
+\IfFontExistsTF{PingFang TC}{\setCJKmainfont{PingFang TC}[AutoFakeBold=2]}{\setCJKmainfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]}
+\definecolor{ink}{HTML}{173348}
+\definecolor{accent}{HTML}{006C64}
+\hypersetup{colorlinks,urlcolor=accent,pdftitle={降維後的近鄰能泛化到未見領域嗎？}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{accent}DATA MINING \quad / \quad CLINC150}
+\fancyhead[R]{\small 資料探勘　個人期末報告　／　第 5 組}
+\fancyfoot[R]{\small\color{accent}2026.12\quad / \quad\thepage}
+\setlength{\parindent}{0pt}\setlength{\parskip}{.58em}
+\renewcommand{\arraystretch}{1.18}\linespread{1.16}
+\newcommand{\topic}[1]{\par\medskip{\large\color{accent}\bfseries #1}\par}
+\newcommand{\headline}[1]{{\LARGE\bfseries #1}\par}
+\begin{document}\color{ink}
+\headline{降維後的近鄰能泛化到未見領域嗎？}
+{\large 以 CLINC150 比較句向量的意圖純度與領域結構}
+
+將 MiniLM 從 384 維壓縮到 32 維，PCA 在四組未見領域中平均保留 \textbf{96.98\%} 的原始近鄰純度，UMAP 則保留 \textbf{42.19\%}。但在 PCA 下，不同意圖之間的同領域近鄰比例仍平均下降 10.78 個百分點。這兩個結果分別回答「相同需求的句子是否靠近」與「同一大類中的不同需求是否靠近」。
+
+\topic{01　探究問題與資料處理}
+小組共用 \href{https://github.com/clinc/oos-eval}{CLINC150}。我探討降維模型學過或沒學過測試領域時，至少要保留幾維才能維持原始近鄰純度的 95\%，以及這個門檻能否反映較大尺度的領域結構。以銀行業務為例，轉帳與查餘額是兩個不同意圖，卻屬同一領域。
+
+合併官方訓練、驗證及測試資料，排除範圍外語句後，共有 10 個領域、150 個意圖和 22,500 句。依 Unicode NFKC、轉小寫及合併空白檢查重複文字，避免相同文字橫跨訓練與測試。A 從每個意圖抽 45 句唯一文字。B1 至 B4 每次留出三個完整領域，測試的 45 個意圖都不參與降維器擬合。
+
+\topic{02　為什麼這樣比較？}
+固定使用經 L2 正規化的 MiniLM 向量，讓各方法比較相同輸入。PCA 以全域變異量選取正交方向，UMAP 依局部近鄰關係建立低維座標，另用高斯隨機投影作基準。三者皆只在訓練集擬合，不傳入意圖或領域標籤。UMAP 輸入用餘弦距離，鄰居數 15，最小距離 0.1。隨機方法使用種子 11、23、42，PCA 採完整 SVD。
+
+為與 TF-IDF 詞彙基準比較，各切分排除 TF-IDF 零向量，保留 99.30\% 以上的測試句。每句以歐氏距離在共同評估集內找出除自己外最近的 15 句，計算同意圖比例，再對所有句子平均，得到 P@15。保留率為降維後平均 P@15 除以該切分原始 P@15。95\% 代表容許相對下降 5\%，是本研究的操作門檻。
+
+\topic{切分與擬合範圍}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrr@{}}
+\toprule
+切分 & 測試領域 & 測試意圖數 & 每個意圖的測試句數\\
+\midrule
+A & 已見的全部十個領域 & 150 & 45\\
+B1 & 交通、銀行、信用卡 & 45 & 150\\
+B2 & 居家、餐飲、助理設定 & 45 & 150\\
+B3 & 閒聊、旅遊、日常工具 & 45 & 150\\
+B4 & 工作、交通、居家 & 45 & 150\\
+\bottomrule
+\end{tabular*}
+
+{\small 表中為排除零向量前的筆數。「未見」限於本實驗的降維器，無法確定預訓練模型是否曾接觸同類語句。}
+
+\newpage
+\headline{訓練時看過哪些領域，會改變方法的排序}
+\topic{03　固定比較 32 維}
+在 2、8、16、32、64、128 維中，MiniLM 搭配 PCA 在五個切分都於 32 維首次達標。UMAP 在 A 的 2 維就達標，但在四組 B 的六個受測維度均未達標。表中兩欄 P@15 表示純度，最後兩欄表示相對於原始純度的保留率。
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+切分 & 評估句數 & 原始 P@15 & PCA P@15 & PCA 保留率 & UMAP 保留率\\
+\midrule
+A  & 6,741 & 78.76\% & 79.46\% & 100.89\% & 100.53\%\\
+B1 & 6,747 & 91.78\% & 87.61\% & 95.45\% & 35.87\%\\
+B2 & 6,703 & 80.90\% & 80.30\% & 99.25\% & 44.10\%\\
+B3 & 6,708 & 91.89\% & 89.06\% & 96.92\% & 44.24\%\\
+B4 & 6,748 & 89.83\% & 86.49\% & 96.28\% & 44.56\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+{\small\color{accent}圖 1　各方法在未見領域的保留率（左）與領域分群 NMI 變化（右）。粗線為四組等權平均。}
+\begin{center}
+\includegraphics[width=.84\linewidth]{docs/figures/minilm-umap-cross-domain.png}
+\end{center}
+B 組在 32 維時，隨機投影平均保留 86.50\%，落在 PCA 與 UMAP 之間。可能原因是 UMAP 依賴訓練句的近鄰結構，額外的維度未必能補足與新意圖相關的鄰居。現有實驗沒有單獨操控訓練鄰居的組成，仍需進一步驗證這個解釋。
+
+\newpage
+\headline{達到 95\% 門檻後，還有哪些結構會改變？}
+\topic{04　從句子改看意圖中心}
+以 B1 的銀行、信用卡和交通領域為例。展示程式中的第一句詢問轉帳，降維前後最近的 15 句都屬於轉帳，但名單已改變。為了檢查不同意圖之間的關係，我將各意圖的測試句取平均，每個中心找出最近的五個其他意圖中心，計算同領域比例。
+
+B1 的 MiniLM 從 384 維降到 32 維後，同領域比例從 84.89\% 降到 62.22\%。另一個 768 維模型 BGE 也從 87.11\% 降至 61.33\%。在四組 B 中，兩模型的平均降幅分別是 10.78 和 12.56 個百分點。若應用關心跨意圖推薦，只檢查逐句的 P@15 會漏掉這種變化。
+
+\begin{center}
+\includegraphics[width=.94\linewidth]{docs/figures/domain-neighbors.png}
+\end{center}
+{\small\color{accent}圖 2　最近五個其他意圖中心的同領域比例。圓點為原始向量，菱形為 PCA 32 維，短線為隨機期望。}
+
+\topic{05　選擇與限制}
+若只要求這五組的近鄰純度，32 維 PCA 已能將每筆向量的座標數縮到十二分之一。若兼顧 A 的分群，64 維 PCA 的 KMeans ARI 為 0.7073，高於 32 維的 0.6602。這項比較只涵蓋受測維度。A 與 B 的候選意圖數及每個意圖的測試句數不同，且四組 B 部分領域重疊，無法將差異完全歸因於新領域或推論至所有資料集。
+
+\topic{06　執行方式與生成式 AI 使用}
+{\small 使用 Python 3.12、scikit-learn 1.10.0。完整比較於 Linux x86\_64 執行，補充實驗與展示於 macOS 執行。依 \href{https://github.com/leo5358/data_mining_final}{專案 README} 安裝依賴，執行第 1 步準備資料、第 6 步建立 MiniLM 快取，再執行 \textbf{make demo-real} 可離線重算 B1。第 5 步彙整各維度，第 14、15 步產生意圖中心比較。使用 OpenAI Codex 協助檢查與修正程式、撰寫測試、重算和核對數字、製作展示頁及整理本報告。}
+\end{document}

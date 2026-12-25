@@ -1,7 +1,6 @@
 """在共同評估集上執行 KMeans，對照原始與投影後的分群品質。"""
 
-import numpy as np
-from _common import completed, input_vectors, options, write_json
+from _common import completed, input_vectors, load_projection, options, write_json
 
 from src.downstream import cluster_intents
 
@@ -23,7 +22,8 @@ def main():
     evaluate("original", common)
     for d in config["dimensions"]:
         if d in report["dimensions"]:
-            evaluate(str(d), np.load(args.run / f"d{d}.npy", allow_pickle=False))
+            x = load_projection(args.run, report["n"], d, report.get("projection_sha256"))
+            evaluate(str(d), x)
     path = args.run / "downstream.json"
     write_json(
         path,
@@ -42,4 +42,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as error:
+        raise SystemExit(str(error)) from error

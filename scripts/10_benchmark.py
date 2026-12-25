@@ -9,15 +9,17 @@ THREADS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
 for name in THREADS:
     os.environ[name] = "1"
 
-from _common import input_vectors, minilm_rows, options, prepared, write_json  # noqa: E402
-
-from src.downstream import aggregate, benchmark  # noqa: E402
-from src.minilm import evaluation_sets  # noqa: E402
-from src.reducers import UMAP_PARAMS, umap_metadata  # noqa: E402
-from src.summary import method_seeds, validate_grid  # noqa: E402
-
 
 def main():
+    # Set thread limits before importing libraries that initialise BLAS.
+    from _common import input_vectors, minilm_rows, options, prepared, write_json
+
+    from src.distances import TFIDF_DISTANCE
+    from src.downstream import aggregate, benchmark
+    from src.minilm import evaluation_sets
+    from src.reducers import UMAP_PARAMS, umap_metadata
+    from src.summary import method_seeds, validate_grid
+
     args = options(__doc__, stage="benchmark")
     if args.split != "A":
         raise SystemExit("僅支援 Setting A，未見領域不做 Train → Test 分類。")
@@ -33,6 +35,8 @@ def main():
     labels = [rows[i].intent for i in train_indices]
     train, common, metadata = input_vectors(args, meta, cache)
     plan = method_seeds(args.representation, cfg["seeds"], args.include_umap)
+    if args.representation == "tfidf":
+        metadata["tfidf_distance"] = TFIDF_DISTANCE
     directory = args.output
     if args.include_umap:
         directory /= "with-umap"

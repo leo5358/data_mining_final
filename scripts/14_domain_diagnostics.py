@@ -6,6 +6,7 @@ from importlib.metadata import version
 from _common import minilm_rows, options, prepared, write_json
 
 from src.data_loader import split_samples
+from src.distances import TFIDF_DISTANCE
 from src.domain_diagnostics import DENSE, measure
 from src.embeddings import prepare_tfidf
 from src.minilm import cached_embeddings, evaluation_sets
@@ -51,7 +52,7 @@ def main():
     args = options(__doc__, stage="diagnostics")
     path = args.work_dir / "outputs" / args.mode / "domain-diagnostics" / "runs.json"
     report = {
-        "status": "running", "config": args.cfg, "platform": platform.platform(),
+        "status": "running", "tfidf_distance": TFIDF_DISTANCE, "config": args.cfg, "platform": platform.platform(),
         "python": platform.python_version(), "cpu": platform.processor(),
         "versions": {name: version(name) for name in ("numpy", "scipy", "scikit-learn")},
         "embeddings": {}, "splits": {},

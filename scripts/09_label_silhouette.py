@@ -1,7 +1,12 @@
 """在整份共同評估集，以真實意圖及領域為標籤比較各方法的 Silhouette。"""
 
 from _common import (
-    input_vectors, measure_method, options, prepared, projection_settings, write_json,
+    input_vectors,
+    measure_method,
+    options,
+    prepared,
+    projection_settings,
+    write_json,
 )
 
 from src.metrics import label_silhouettes

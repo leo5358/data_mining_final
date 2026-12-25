@@ -23,7 +23,7 @@ def tables(summary):
 
     header("S1　逐句 KMeans 的交叉評分", ["向量", "群數", "評分標籤", "ARI", "NMI", "群集純度"])
     for label, trials in summary["kmeans"].items():
-        for target, partition in trials.items():
+        for partition in trials.values():
             for level in ("domain", "intent"):
                 cells = []
                 for metric in ("ari", "nmi", "purity"):
@@ -127,10 +127,12 @@ def main():
     manifests = {name: prepared(args, name)[0] for name in names}
     summary = summarize(raw, args.cfg, manifests, minilm_rows(args))
     write_json(root / "summary.json", {
+        "tfidf_distance": raw.get("tfidf_distance", "legacy"),
         **summary, "config": args.cfg, "keys": {s: m["key"] for s, m in manifests.items()},
         "embeddings": raw["embeddings"], "versions": raw["versions"],
     })
-    (root / "tables.md").write_text(tables(summary), encoding="utf-8")
+    note = "" if "tfidf_distance" in raw else "此表為舊版 TF-IDF 距離規則的歷史紀錄。\n\n"
+    (root / "tables.md").write_text(note + tables(summary), encoding="utf-8")
     plots(root, summary["splits"])
     print(root)
 

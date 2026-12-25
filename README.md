@@ -2,6 +2,8 @@
 
 本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
 
+**[個人期末報告 PDF](docs/FINAL_REPORT.pdf)　·　[TF-IDF 同距修正與重算](docs/TFIDF_RECHECK.md)**
+
 **[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)　·　[AE、BGE 與白化](docs/EXTENSIONS.md)　·　[領域結構檢查](docs/DOMAIN_DIAGNOSTICS.md)**
 
 MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 在 A 用兩種輸入都只需 2 維，但在未見領域中，兩種輸入的六個維度都未達標。固定在 32 維，MiniLM 的 PCA 和 UMAP 分別保留四組平均 96.98% 和 42.19% 的原始 P@15。
@@ -16,11 +18,30 @@ MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 
 
 **[MiniLM 降維結果與圖表](docs/MINILM_REDUCTION.md)**　A 和 B1–B4 的 PCA 都在 32 維首次保留至少 95% 的原始 P@15。隨機投影在 A 的受測範圍內未達標，在 B1–B4 則於 64 或 128 維達標。
 
-**[TF-IDF 正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.58% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
+**[TF-IDF 正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.59% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
 
 **[B1–B4 的跨領域 TF-IDF 結果](docs/TFIDF_CROSS_DOMAIN.md)**　涵蓋四組留出領域、逐組原始分數、保留率與領域對齊度的變化。
 
 **[MiniLM 未降維基準](docs/MINILM_BASELINE.md)**　涵蓋 A 和 B1–B4，並比較共同評估集與完整 Test。
+
+## 正式資料的離線展示
+
+在 Python 3.12 虛擬環境中，首次準備資料、切分和 MiniLM 向量需要網路。若本機已有完整快取，直接執行最後一行即可。
+
+```sh
+python -m pip install -r requirements-minilm.txt
+python scripts/01_prepare_data.py --download
+python scripts/06_run_minilm.py
+make demo-real
+```
+
+開啟終端機列出的 `outputs/clinc150/demo-real/index.html`。程式用 B1 訓練集擬合 PCA，重算 6,747 句的原始與 32 維 P@15，再列出第一句的前 15 個近鄰。頁尾嵌入既有的 MiniLM 跨領域比較圖。可用 `python scripts/16_demo_real.py --sample-id train:101` 更換示例。頁面含資料集原句，只存本機。展示不下載檔案，缺少快取時會提醒先完成準備。
+
+## 結果版本與投影檔案
+
+TF-IDF 的同距判定已改用稀疏單位向量的內積。第 2 步將距離版本及各維度投影的 SHA-256 寫入實驗紀錄。第 3、7、8、9 步讀座標時會核對檔案內容。舊檔若缺少雜湊、版本過舊或內容不符，請用相同切分、方法與種子重跑第 2 步。`--run-missing` 只補缺少紀錄的實驗，請勿混用不同批次。可參考[獨立工作目錄範例](docs/TFIDF_RECHECK.md)保留舊結果。
+
+在專案根目錄用 `xelatex -output-directory=docs docs/FINAL_REPORT.tex` 可重建報告，需安裝 XeLaTeX、xeCJK 和 TeX Gyre Heros。
 
 ## 快速開始
 

@@ -6,6 +6,7 @@ from scipy.spatial.distance import pdist, squareform
 from scipy.stats import rankdata
 
 from .data_loader import sample_hash
+from .distances import unit_distances_sq, unit_rows
 
 
 def geometry_indices(manifest):
@@ -27,12 +28,8 @@ def pair_distances(x):
     x = x.astype(np.float64, copy=False)
     gram = (x @ x.T).toarray()
     norms_sq = gram.diagonal().copy()
-    if np.allclose(norms_sq, 1, atol=1e-12, rtol=0):
-        # All disjoint unit TF-IDF rows must tie at sqrt(2). Preserve exact
-        # duplicates even when their common self-dot is just below one.
-        coincident = (gram == norms_sq[:, None]) & (gram == norms_sq[None, :])
-        distances_sq = 2 * (1 - gram)
-        distances_sq[coincident] = 0
+    if unit_rows(norms_sq):
+        distances_sq = unit_distances_sq(gram, norms_sq, norms_sq)
     else:
         distances_sq = (norms_sq[:, None] - gram) + (norms_sq[None, :] - gram)
     pairs = squareform(distances_sq, checks=False)

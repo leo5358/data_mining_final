@@ -1,9 +1,12 @@
 """對單一切分與種子比較原始向量和降維後的語意結構。"""
 
+from hashlib import file_digest
+
 import numpy as np
 import sklearn
 from _common import input_vectors, options, prepared, write_json
 
+from src.distances import TFIDF_DISTANCE
 from src.metrics import semantic_scores
 from src.reducers import project, umap_metadata
 
@@ -28,7 +31,11 @@ def main():
         "dimensions": args.cfg["dimensions"],
         "neighbors": args.cfg["neighbors"],
         "scores": {},
+        "projection_sha256": {},
     }
+
+    if args.representation == "tfidf":
+        report["tfidf_distance"] = TFIDF_DISTANCE
 
     def evaluate(name, x):
         scores = semantic_scores(x, meta["common_ids"], meta["intents"], meta["domains"], report["neighbors"])
@@ -42,7 +49,10 @@ def main():
         for d in report["dimensions"]:
             projected = project(train, common, args.method, d, args.seed)
             evaluate(str(d), projected)
-            np.save(args.run / f"d{d}.npy", projected, allow_pickle=False)
+            target = args.run / f"d{d}.npy"
+            np.save(target, projected, allow_pickle=False)
+            with target.open("rb") as stream:
+                report["projection_sha256"][str(d)] = file_digest(stream, "sha256").hexdigest()
     except Exception as error:
         write_json(path, {**report, "status": "failed", "error": str(error)})
         raise

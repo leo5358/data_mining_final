@@ -107,6 +107,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     report = json.loads(args.report.read_text(encoding="utf-8"))
     summaries = checked_summaries(report)
+    if report["representation"] == "tfidf" and "tfidf_distance" not in report:
+        print("此表為舊版 TF-IDF 距離規則的歷史紀錄。")
     print(render(report, summaries))
     if args.figure:
         plot(report, summaries, args.figure)

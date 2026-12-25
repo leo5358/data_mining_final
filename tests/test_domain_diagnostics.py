@@ -2,11 +2,11 @@
 
 import copy
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
@@ -15,7 +15,12 @@ from scipy.sparse import csr_matrix
 
 from src.data_loader import demo_samples, sample_hash
 from src.domain_diagnostics import (
-    center_clusters, center_neighbors, chance_rate, cluster_purity, sentence_trials, summarize,
+    center_clusters,
+    center_neighbors,
+    chance_rate,
+    cluster_purity,
+    sentence_trials,
+    summarize,
 )
 from src.metrics import domain_alignment, intent_centers
 from src.minilm import cached_embeddings

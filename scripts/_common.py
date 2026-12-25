@@ -3,6 +3,8 @@
 import argparse
 import json
 import sys
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import yaml
@@ -10,7 +12,15 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))  # Allow "python scripts/01_prepare_data.py" from any directory.
 
-from src.summary import COMPARISONS, METHODS, REPRESENTATIONS, describe, run_label, run_settings, validate_run
+from src.summary import (
+    COMPARISONS,
+    METHODS,
+    REPRESENTATIONS,
+    describe,
+    run_label,
+    run_settings,
+    validate_run,
+)
 
 
 def options(description: str, *, stage: str = "run"):
@@ -18,6 +28,8 @@ def options(description: str, *, stage: str = "run"):
     parser.add_argument("--demo", action="store_true", help="使用合成資料（MiniLM 和 BGE 首次仍需取得模型）")
     parser.add_argument("--config", type=Path, default=ROOT / "configs/experiment.yaml")
     parser.add_argument("--work-dir", type=Path, default=ROOT, help="data/ 與 outputs/ 的父目錄")
+    if stage == "live":
+        parser.add_argument("--sample-id", help="要展示的 B1 樣本 ID，預設選第一筆")
     if stage == "extensions":
         parser.add_argument("--representation", choices=("minilm", "bge"), required=True)
     elif stage == "prepare":
@@ -38,6 +50,8 @@ def options(description: str, *, stage: str = "run"):
         parser.add_argument("--seed", type=int, help="預設使用設定檔中的第一個種子")
 
     args = parser.parse_args()
+    if stage == "live" and args.demo:
+        parser.error("正式展示只用 CLINC150，合成資料請執行 make demo。")
     if stage == "geometry":
         if args.cross_domain and args.method:
             parser.error("--cross-domain 會比較多個方法，請省略 --method。")
@@ -97,23 +111,31 @@ def projection_settings(args, manifest, plan, metadata=None):
 
     expected = {**run_settings(manifest, args.cfg, args.representation), **(metadata or {})}
     directory = args.output.parent / manifest["split"]
+    hashes = {}
     for method, seeds in plan.items():
         for seed in seeds:
             label = run_label(method, seed)
             run = read_json(directory / label / "reduction.json", "02_run_reduction.py")
             expected.update(validate_run(run, expected, method, seed))
+            hashes[label] = run.get("projection_sha256")
     if "umap" in plan:
         expected["umap_params"] = UMAP_PARAMS
-    return expected
+    return {**expected, "projection_sha256": hashes}
 
 
-def load_projection(directory, n, dimension):
+def load_projection(directory, n, dimension, hashes):
     import numpy as np
 
     path = directory / f"d{dimension}.npy"
     if not path.is_file():
         raise SystemExit(f"找不到 {path}，請重新執行 02_run_reduction.py。")
-    x = np.load(path, allow_pickle=False)
+    expected = hashes.get(str(dimension)) if isinstance(hashes, dict) else None
+    if not expected:
+        raise ValueError(f"{path} 缺少 SHA-256，請重新執行 02_run_reduction.py。")
+    payload = path.read_bytes()
+    if sha256(payload).hexdigest() != expected:
+        raise ValueError(f"{path} 的 SHA-256 不符，請重新執行 02_run_reduction.py。")
+    x = np.load(BytesIO(payload), allow_pickle=False)
     if x.shape != (n, dimension) or not np.isfinite(x).all():
         raise ValueError(f"{path} 的投影維度異常或含有非有限值。")
     return x
@@ -126,7 +148,7 @@ def measure_method(directory, settings, method, seeds, evaluate):
         rows = {}
         for seed in seeds:
             label = run_label(method, seed)
-            x = load_projection(directory / label, settings["n"], d)
+            x = load_projection(directory / label, settings["n"], d, settings["projection_sha256"][label])
             rows[label] = evaluate(x)
         scores[str(d)] = rows
         by_dimension[str(d)] = {}
