@@ -1,0 +1,217 @@
+% !TeX program = xelatex
+% 專案根目錄執行：
+%   xelatex -output-directory=docs docs/REPORT_TEMPLATE.tex
+% 也可以單獨上傳這個檔案至 Overleaf，編譯器選 XeLaTeX。圖表不需外部檔案。
+%
+% 寫作方式：在下方六個空的 {} 內填入自己的段落，對應的灰色提示就會消失。
+% 百分號請寫成 \%，底線寫成 \_。各段建議 2–3 句，可自行調整正文及分頁。
+% 交稿前請核對 AI 使用說明和個人資料，並確認 PDF 已沒有「待寫」字樣。
+\documentclass[11pt,a4paper]{article}
+
+\newcommand{\AuthorName}{楊立宇}
+\newcommand{\GroupName}{第 5 組}
+\newcommand{\ReportTitle}{文字向量降維對同意圖近鄰純度的影響}
+\newcommand{\Motivation}{}   % 想解決的問題與使用情境
+\newcommand{\Tolerance}{}    % 選擇 15 個鄰居、容許相對損失 5% 的理由
+\newcommand{\MiniLMResult}{} % 固定 32 維，比較 MiniLM 的三種方法
+\newcommand{\TfidfResult}{}  % 比較 TF-IDF 在兩種情境下的排序與差距
+\newcommand{\Choice}{}       % 已見領域與未見領域的方法及維度選擇
+\newcommand{\Discussion}{}   % 可能原因與限制，區分實測結果與推測
+\newcommand{\AIUsage}{我用 OpenAI Codex 檢查程式、撰寫測試、核對數據、整理大綱與製作 \LaTeX{} 圖表。}
+
+% ---------- 排版 ----------
+\usepackage[left=21mm,right=21mm,top=24mm,bottom=23mm,
+            headheight=17pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage{fix-cm,xeCJK,amsmath,booktabs,fancyhdr,etoolbox,tikz,hyperref}
+\setmainfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf]
+\setmonofont{lmmono10-regular.otf}
+\IfFontExistsTF{PingFang TC}
+  {\setCJKmainfont{PingFang TC}[AutoFakeBold=2]\setCJKmonofont{PingFang TC}}
+  {\setCJKmainfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]%
+   \setCJKmonofont{FandolHei-Regular.otf}}
+\definecolor{ink}{gray}{0.11}
+\definecolor{slate}{gray}{0.32}
+\definecolor{grid}{gray}{0.87}
+% 僅折線與圖例使用彩色。
+\definecolor{sea}{HTML}{416F73}
+\definecolor{plum}{HTML}{827294}
+\definecolor{rust}{HTML}{A47751}
+\hypersetup{hidelinks,pdfauthor={\AuthorName},
+            pdftitle={\ReportTitle}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\bfseries\color{slate}CLINC150\quad / \quad 資料探勘個人期末報告}
+\fancyhead[R]{\small\color{slate}\GroupName\qquad\AuthorName}
+\fancyfoot[L]{\footnotesize\color{slate}MiniLM 與 TF-IDF 的降維比較}
+\fancyfoot[R]{\small\bfseries\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.6pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.14}
+\linespread{1.17}
+\raggedbottom
+\newcommand{\headline}[2]{\pdfbookmark[1]{#1}{#2}%
+  {\fontsize{22}{28}\selectfont\bfseries #1\par}\nobreak}
+\newcommand{\topic}[1]{\par\addvspace{10pt}{\large\bfseries\color{ink}#1\par}\nobreak}
+\newcommand{\subtext}[1]{\par{\small\color{slate}#1\par}}
+\newcommand{\entry}[2]{\par\ifdefempty{#1}%
+  {{\small\color{slate}\textbf{待寫}\enspace #2\par}}{#1\par}}
+\newcommand{\key}[1]{\textbf{#1}}
+\newcommand{\sourcefile}[2]{\href{https://github.com/leo5358/data_mining_final/blob/94ae79a49937a3784fea2849275a6f8c6362fa51/#1}{#2}}
+
+% ---------- 折線圖。橫軸為以 2 為底的對數刻度，縱軸為保留率（%）。 ----------
+% 每條線的六個值依序對應 2、8、16、32、64、128 維。
+\newcommand{\curve}[3]{%
+  \foreach \val [count=\i from 1] in {#3}{
+    \pgfmathtruncatemacro{\xx}{\i==1 ? 0 : \i}
+    \coordinate (#1\i) at (\xx,\val);
+  }
+  \draw[#1,line width=1.25pt,line join=round]
+    (#11)--(#12)--(#13)--(#14)--(#15)--(#16);
+  \foreach \i in {1,...,6}{\node[inner sep=0pt,text=#1] at (#1\i) {#2};}
+}
+\newcommand{\linearMark}{\tikz\fill[sea] (0,0) circle (2.15pt);}
+\newcommand{\umapMark}{\tikz\fill[plum] (0,2.8pt)--(2.8pt,0)--(0,-2.8pt)--(-2.8pt,0)--cycle;}
+\newcommand{\rpMark}{\tikz\fill[rust] (0,0) rectangle (4pt,4pt);}
+\newcommand{\retentionplot}[4]{%
+  \begin{tikzpicture}[x=11mm,y=.25mm,font=\footnotesize,text=slate]
+    \node[anchor=west,inner sep=0pt,text=ink,font=\small\bfseries] at (0,141) {#1};
+    \foreach \y in {0,50,120}{
+      \draw[grid,line width=.5pt] (0,\y)--(6,\y);
+      \node[anchor=east] at (0,\y) {\y\%};
+    }
+    \draw[slate,densely dashed] (0,95)--(6,95);
+    \node[anchor=east,font=\footnotesize\bfseries] at (0,95) {95\%};
+    \foreach \x/\d in {0/2,2/8,3/16,4/32,5/64,6/128}
+      \node[anchor=north] at (\x,-2) {\d};
+    \curve{sea}{\linearMark}{#2}
+    \curve{plum}{\umapMark}{#3}
+    \curve{rust}{\rpMark}{#4}
+  \end{tikzpicture}%
+}
+\newcommand{\legendrow}[1]{\par\noindent\hfill
+  {\small\linearMark\enspace #1\qquad\umapMark\enspace UMAP\qquad
+    \rpMark\enspace 高斯隨機投影（RP）}\hfill\null\par\nobreak}
+
+\begin{document}
+\color{ink}
+% ---------- 第 1 頁：問題、資料、評估標準 ----------
+\headline{\ReportTitle}{overview}
+本研究以 CLINC150 英文短句為對象，比較 MiniLM 與 TF-IDF 向量降維前後的同意圖近鄰純度，並分別在已見與未見領域中，找出各方法能保留至少 95\% 原始純度的最小受測維度。
+
+\entry{\Motivation}{以一個實際需求說明為何要壓縮向量，以及找錯相似句會帶來什麼影響。}
+
+\topic{01　資料集與切分方式（Setting A 與 B）}
+我合併 \href{https://github.com/clinc/oos-eval/tree/828f8093932c8fe6ca7936c3d2e52903b1c523de/data}{CLINC150} 的訓練、驗證與測試資料，排除範圍外語句（OOS），保留 22,500 句、150 種意圖（intent）與 10 個領域（domain）。例如「轉帳」和「查餘額」都屬於銀行領域，卻代表不同意圖。
+
+\textbf{Setting A　已見領域的新句子。}每種意圖取 105 句訓練、45 句測試。訓練集與測試集都包含全部 150 種意圖。
+
+\textbf{Setting B　未見領域的句子。}每次用 7 個領域訓練，另外 3 個完整領域留作測試。B1 至 B4 各有 45 種測試意圖，都沒有參與該次降維器的擬合。
+
+切分時避免訓練集與測試集出現相同文字。每組測試集原有 6,750 句，移除 TF-IDF 零向量後，兩種表示法共用相同的評估句。下表列出各自未降維的基準。
+
+{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+切分 & 測試領域 & 評估句數 & MiniLM P@15 & TF-IDF P@15 \\
+\midrule
+A  & 全部 10 個領域        & 6,741 & 78.76\% & 53.62\% \\
+B1 & 交通、銀行、信用卡     & 6,747 & 91.78\% & 67.44\% \\
+B2 & 居家、餐飲、助理設定   & 6,703 & 80.90\% & 63.07\% \\
+B3 & 閒聊、旅遊、日常工具   & 6,708 & 91.89\% & 64.91\% \\
+B4 & 工作、交通、居家       & 6,748 & 89.83\% & 70.49\% \\
+\bottomrule
+\end{tabular*}\par}
+
+\topic{02　同意圖近鄰純度（P@15）與保留率門檻}
+每句在共同評估集內以歐氏距離找出最近的 15 句，排除自己。只有意圖標籤相同才算命中。若轉帳查詢找回 12 句轉帳，該句純度為 \(12/15=80\%\)。所有查詢的平均純度即 \textbf{P@15}。
+
+固定切分與表示法，以 \(P_0\) 表示原始 P@15，\(P_d\) 表示降至 \(d\) 維後的平均 P@15。我將\key{保留率達 95\%} 定為可接受的標準，並找出符合條件的最小受測維度 \(d_{95}\)。
+\[
+ R_d=\frac{P_d}{P_0},\qquad
+ d_{95}=\min\{d\in\{2,8,16,32,64,128\}\mid R_d\geq 0.95\}.
+\]
+以 B1 的 MiniLM 搭配 PCA 為例，降至 32 維後，P@15 從 91.78\% 降至 87.61\%。用未四捨五入的分數計算，保留率為 \key{95.45\%}，符合標準。
+
+這項門檻容許整體純度相對下降 5\%。即使達標，個別意圖仍可能退步。若更多同意圖的句子進入前 15 名，保留率也可能超過 100\%。
+
+\entry{\Tolerance}{說明為什麼觀察前 15 句，以及在你的使用情境下，為何可以接受這個損失幅度。}
+
+\newpage
+% ---------- 第 2 頁：兩種表示法、六種組合 ----------
+% A 數據出自 docs/RESULTS.md；B 等權平均出自 docs/CORE_REPORT.md 的維度曲線表。
+\headline{MiniLM 與 TF-IDF 的降維方法比較}{methods}
+降維器只用訓練向量擬合，不輸入標籤，再以同一映射轉換測試句。PCA 用完整 SVD 計算一次，其餘方法各用種子 11、23、42 執行三次，先平均 P@15 再計算保留率。
+
+兩種表示法都測試 \textbf{UMAP} 和\textbf{高斯隨機投影}（Gaussian Random Projection，RP）。UMAP 依局部近鄰關係建立低維座標，輸入用餘弦距離，輸出用歐氏距離，鄰居數為 15，最小距離為 0.1。RP 以隨機矩陣投影，讓我檢查從資料學到的映射能否勝過隨機基準。
+
+\subtext{橫軸為降維後的維度，縱軸為 P@15 保留率，虛線標示 95\% 門檻。B 組先各自除以該組的原始純度，再將四組保留率等權平均。}
+
+\topic{03　MiniLM 句向量}
+固定使用預訓練模型 all-MiniLM-L6-v2，將每句轉為 384 維的稠密向量並做 L2 正規化。PCA 將資料中心化後，選取變異量最大的正交方向，作為線性降維的比較基準。
+
+\legendrow{PCA}
+\retentionplot{A　已見領域}
+  {10.82,71.30,91.39,100.89,104.38,103.50}
+  {99.24,100.91,100.83,100.53,100.53,100.27}
+  {3.52,25.93,48.99,71.99,86.51,93.82}\hfill
+\retentionplot{B　未見領域（四組平均）}
+  {15.15,69.27,88.42,96.98,100.71,100.91}
+  {37.38,41.92,42.29,42.19,42.00,41.92}
+  {8.67,44.94,69.79,86.50,94.16,97.44}\par
+
+\entry{\MiniLMResult}{固定 32 維，比較 PCA、UMAP 和 RP 在 A 與 B 的保留率，指出差異最大的方法。}
+
+\topic{04　TF-IDF 詞彙向量}
+只用訓練句建立詞彙表及 IDF 權重，保留單詞與相鄰雙詞，將文字轉小寫並對向量做 L2 正規化。Truncated SVD 可直接處理未中心化的稀疏矩陣，避免中心化使大量零值轉為非零。
+
+\legendrow{Truncated SVD}
+\retentionplot{A　已見領域}
+  {6.03,27.81,39.08,51.03,66.84,78.58}
+  {101.93,112.79,113.09,112.32,112.29,112.71}
+  {2.18,6.51,13.48,25.86,45.57,66.71}\hfill
+\retentionplot{B　未見領域（四組平均）}
+  {11.73,35.73,42.30,46.39,51.20,54.94}
+  {32.42,39.65,39.82,39.79,39.87,39.73}
+  {7.40,22.95,43.13,65.95,84.03,93.24}\par
+
+\entry{\TfidfResult}{比較 B 組三種方法從 2 維到 128 維的保留率變化，並與 A 組的方法排名對照。}
+
+\newpage
+% ---------- 第 3 頁：比較、討論、重現 ----------
+\headline{達到 95\% 保留率的最小受測維度}{results}
+下表依每個切分分別判定 \(d_{95}\)。數字代表首次達標的維度，「—」表示六個受測維度皆未達標。判定使用未四捨五入的實驗值。
+
+{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\toprule
+表示法 & 降維方法 & A & B1 & B2 & B3 & B4 \\
+\midrule
+MiniLM & PCA  & \key{32} & \key{32} & \key{32} & \key{32} & \key{32} \\
+       & UMAP & 2 & — & — & — & — \\
+       & 高斯隨機投影 & — & 64 & 128 & 128 & 64 \\
+\midrule
+TF-IDF & Truncated SVD & — & — & — & — & — \\
+       & UMAP & 2 & — & — & — & — \\
+       & 高斯隨機投影 & — & — & — & — & — \\
+\bottomrule
+\end{tabular*}\par}
+
+\topic{05　已見與未見領域的降維方法選擇}
+在 A 中，UMAP 將兩種表示法降至 2 維就能達標。此時 TF-IDF 的 P@15 為 54.66\%，保留率為 101.93\%。MiniLM 的 P@15 為 78.17\%，保留率為 99.24\%。前者相對於自身基準改善較多，後者找回的同意圖句比例較高。
+
+將 MiniLM 固定在 32 維，PCA、UMAP 和 RP 在 B1 至 B4 的平均保留率依序為 \key{96.98\%}、42.19\% 和 86.50\%。逐組檢查，只有 MiniLM 搭配 PCA 在五個切分都達標。
+
+\entry{\Choice}{根據實測維度與純度，分別說明在已見與未見領域中選擇降維方法及維度的理由。}
+
+\topic{06　結果討論與研究限制}
+移除零向量前，A 有 150 種測試意圖，每種 45 句。B 各組有 45 種測試意圖，每種 150 句，且四組留出的領域部分重疊。候選句的組成也會影響近鄰搜尋，因此無法單獨估計未見領域造成的影響。
+
+\entry{\Discussion}{提出一個能解釋 UMAP 在 A、B 表現差異的假設，並說明驗證時需要控制的條件。}
+
+\topic{07　實驗環境與使用套件}
+\subtext{實驗使用 Linux x86\_64、Python 3.12、scikit-learn 1.10.0 與 umap-learn 0.6.1}
+
+\subtext{\textbf{數據版本}\quad 本文使用\sourcefile{docs/RESULTS.md}{初步實驗的完整結果}。後續修正 TF-IDF 的同距排序時，僅重跑原始基準、Truncated SVD 與 RP，故三種方法均沿用同一批初步數據。}
+\subtext{\textbf{生成式 AI 使用}\quad \AIUsage}
+\end{document}
