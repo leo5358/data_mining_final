@@ -25,7 +25,7 @@ def compare(vectors, train, common, index):
     return scores
 
 
-def render(rows, common, index, scores):
+def render(rows, common, index, scores, chart_png=None):
     def sample(i):
         return rows[common.indices[i]]
 
@@ -44,8 +44,13 @@ def render(rows, common, index, scores):
 
     pairs = "".join(f"<tr><th>{rank}</th>{cell(a)}{cell(b)}</tr>"
                     for rank, (a, b) in enumerate(zip(before[1], after[1], strict=True), 1))
-    figure = ROOT / "docs/figures/minilm-umap-cross-domain.png"
-    chart = b64encode(figure.read_bytes()).decode("ascii")
+    chart_link = chart_section = ""
+    if chart_png:
+        chart_link = '　 ·　<a href="#chart">跨領域比較</a>'
+        chart = b64encode(chart_png).decode("ascii")
+        chart_section = f"""<h2 id="chart">四組未見領域比較</h2>
+<p>下圖來自已完成的核心實驗。本次只重算 B1 的原始向量與 PCA 32 維，未重新訓練 UMAP。</p>
+<img alt="MiniLM 的 PCA、隨機投影與 UMAP 保留率和領域 NMI 變化" src="data:image/png;base64,{chart}">"""
     return f"""<!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -58,7 +63,7 @@ table{{border-collapse:collapse;width:100%}}td,th{{padding:.6em;text-align:left;
 td{{width:47%}}small{{display:block}}.other small{{color:#a13e0c;font-weight:700}}
 img{{width:100%}}a{{color:#00685e}}p{{max-width:52em}}
 </style>
-<header>CLINC150　/　B1 未見領域　/　MiniLM + PCA　 ·　<a href="#chart">跨領域比較</a></header>
+<header>CLINC150　/　B1 未見領域　/　MiniLM + PCA{chart_link}</header>
 <h1>從 384 維壓到 32 維，句子還靠近相同意圖嗎？</h1>
 <section>本次重算 · {len(common.ids):,} 句，排除自己後各取 15 個近鄰<br>
 <strong>平均 P@15　{before[0]:.2%} → {after[0]:.2%}　｜　保留率 {ratio}　{passed}</strong>
@@ -68,9 +73,7 @@ img{{width:100%}}a{{color:#00685e}}p{{max-width:52em}}
 <p>此句有 {overlap} 個近鄰在兩份名單中都出現。綠色標籤代表相同意圖，橘色代表其他意圖。</p>
 <table><thead><tr><th>#</th><th>原始 384 維 · 同意圖 {before[2]}/15</th>
 <th>PCA 32 維 · 同意圖 {after[2]}/15</th></tr></thead><tbody>{pairs}</tbody></table>
-<h2 id="chart">四組未見領域比較</h2>
-<p>下圖來自已完成的核心實驗。本次只重算 B1 的原始向量與 PCA 32 維，未重新訓練 UMAP。</p>
-<img alt="MiniLM 的 PCA、隨機投影與 UMAP 保留率和領域 NMI 變化" src="data:image/png;base64,{chart}">
+{chart_section}
 </html>"""
 
 
@@ -92,7 +95,9 @@ def main():
     scores = compare(vectors, train, common, i)
     path = args.work_dir / "outputs/clinc150/demo-real/index.html"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(rows, common, i, scores), encoding="utf-8")
+    figure = ROOT / "docs/figures/minilm-umap-cross-domain.png"
+    chart_png = figure.read_bytes() if figure.is_file() else None
+    path.write_text(render(rows, common, i, scores, chart_png), encoding="utf-8")
     query = rows[common.indices[i]]
     print(f"B1 · {query.id} · {query.domain} / {query.intent} · {query.text}")
     for name, (score, example, hits) in zip(("MiniLM 384", "PCA 32"), scores, strict=True):

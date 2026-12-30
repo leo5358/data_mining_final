@@ -1,32 +1,33 @@
 # Data Mining Final Project
 
-本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。完整實驗設計見 [PLAN.md](PLAN.md)。
+本專案使用 CLINC150，研究高維語意向量降維後，句子的近鄰是否仍有相同意圖（Intent），以及意圖之間能否保留領域（Domain）結構。
 
-**[個人 Demo 口試稿 PDF](docs/DEMO_SCRIPT.pdf)　·　[小組影片口播稿 PDF](docs/VIDEO_SCRIPT.pdf)**
+**[個人期末書面報告（LaTeX）](docs/41371216h_final_report.tex)**
 
-口試稿用兩句轉帳需求示範降維前後的差別，後兩頁附九題問答與操作指令。影片稿提供約 70 秒及 30 秒兩個版本，另附小組串場和配時範例。
+在專案根目錄使用 XeLaTeX 編譯。圖表由 TikZ 繪製，無須額外的圖片檔。
 
-**[個人期末報告 PDF](docs/FINAL_REPORT.pdf)　·　[TF-IDF 同距修正與重算](docs/TFIDF_RECHECK.md)**
+```sh
+xelatex -output-directory=docs docs/41371216h_final_report.tex
+xelatex -output-directory=docs docs/41371216h_final_report.tex
+```
 
-**[核心報告與圖表](docs/CORE_REPORT.md)　·　[五組切分的逐維數據](docs/RESULTS.md)　·　[分群、檢索與分類](docs/DOWNSTREAM.md)　·　[AE、BGE 與白化](docs/EXTENSIONS.md)　·　[領域結構檢查](docs/DOMAIN_DIAGNOSTICS.md)**
+第二次編譯會更新書籤。PDF 輸出至 `docs/41371216h_final_report.pdf`，只保存在本機。
+
+## 實驗結果摘要
 
 MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 在 A 用兩種輸入都只需 2 維，但在未見領域中，兩種輸入的六個維度都未達標。固定在 32 維，MiniLM 的 PCA 和 UMAP 分別保留四組平均 96.98% 和 42.19% 的原始 P@15。
 
-**[延伸實驗](docs/EXTENSIONS.md)**　768 維 BGE 與 384 維 MiniLM 搭配 PCA，五組切分都在 32 維首次達標。A 的 32 維 P@15 分別為 86.25% 和 79.46%。MiniLM 的 Autoencoder 在 B1 則要到 64 維才達標。
+**延伸實驗**　768 維 BGE 與 384 維 MiniLM 搭配 PCA，五組切分都在 32 維首次達標。A 的 32 維 P@15 分別為 86.25% 和 79.46%。MiniLM 的 Autoencoder 在 B1 則要到 64 維才達標。
 
-**[補充實驗 S1–S3](docs/DOMAIN_DIAGNOSTICS.md)**　在四組未見領域中，MiniLM 和 BGE 的 PCA 32 維都保留了至少 95% 的同意圖近鄰純度。但排除同意圖後，兩模型最近五個意圖中心的同領域比例平均分別下降 10.78 和 12.56 個百分點。
+**補充實驗 S1–S3**　在四組未見領域中，MiniLM 和 BGE 的 PCA 32 維都保留了至少 95% 的同意圖近鄰純度。但排除同意圖後，兩模型最近五個意圖中心的同領域比例平均分別下降 10.78 和 12.56 個百分點。
 
 核心流程支援 **TF-IDF 與 MiniLM** 的資料切分、向量快取、降維、語意與幾何評估、KMeans 與繪圖。TF-IDF 使用 TruncatedSVD，MiniLM 使用 PCA，兩者都能與高斯隨機投影和 UMAP 比較。
 
-**[Setting A 的 UMAP 與幾何保真度](docs/UMAP_SETTING_A.md)**　兩種輸入的 UMAP 都在 2 維首次達到 95% 門檻。TF-IDF 和 MiniLM 分別保留原始 P@15 的 101.93% 和 99.24%。在固定的 4,500 句子集上，兩者的成對距離 Spearman 相關係數卻只有 0.135 和 0.181。
+**Setting A 的 UMAP 與幾何保真度**　兩種輸入的 UMAP 都在 2 維首次達到 95% 門檻。TF-IDF 和 MiniLM 分別保留原始 P@15 的 101.93% 和 99.24%。在固定的 4,500 句子集上，兩者的成對距離 Spearman 相關係數卻只有 0.135 和 0.181。
 
-**[MiniLM 降維結果與圖表](docs/MINILM_REDUCTION.md)**　A 和 B1–B4 的 PCA 都在 32 維首次保留至少 95% 的原始 P@15。隨機投影在 A 的受測範圍內未達標，在 B1–B4 則於 64 或 128 維達標。
+**MiniLM 降維結果**　A 和 B1–B4 的 PCA 都在 32 維首次保留至少 95% 的原始 P@15。隨機投影在 A 的受測範圍內未達標，在 B1–B4 則於 64 或 128 維達標。
 
-**[TF-IDF 正式實驗結果、影片講稿與報告說明](docs/PROGRESS_AND_PRESENTATION.md)**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.59% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
-
-**[B1–B4 的跨領域 TF-IDF 結果](docs/TFIDF_CROSS_DOMAIN.md)**　涵蓋四組留出領域、逐組原始分數、保留率與領域對齊度的變化。
-
-**[MiniLM 未降維基準](docs/MINILM_BASELINE.md)**　涵蓋 A 和 B1–B4，並比較共同評估集與完整 Test。
+**TF-IDF 降維結果**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.59% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
 
 ## 正式資料的離線展示
 
@@ -39,13 +40,11 @@ python scripts/06_run_minilm.py
 make demo-real
 ```
 
-開啟終端機列出的 `outputs/clinc150/demo-real/index.html`。程式用 B1 訓練集擬合 PCA，重算 6,747 句的原始與 32 維 P@15，再列出第一句的前 15 個近鄰。頁尾嵌入既有的 MiniLM 跨領域比較圖。可用 `python scripts/16_demo_real.py --sample-id train:101` 更換示例。頁面含資料集原句，只存本機。展示不下載檔案，缺少快取時會提醒先完成準備。
+開啟終端機列出的 `outputs/clinc150/demo-real/index.html`。程式用 B1 訓練集擬合 PCA，重算 6,747 句的原始與 32 維 P@15，再列出第一句的前 15 個近鄰。若本機有 MiniLM 跨領域比較圖，程式會將它嵌入頁尾。可用 `python scripts/16_demo_real.py --sample-id train:101` 更換示例。頁面含資料集原句，只存本機。展示不下載檔案，缺少快取時會提醒先完成準備。
 
 ## 結果版本與投影檔案
 
-TF-IDF 的同距判定已改用稀疏單位向量的內積。第 2 步將距離版本及各維度投影的 SHA-256 寫入實驗紀錄。第 3、7、8、9 步讀座標時會核對檔案內容。舊檔若缺少雜湊、版本過舊或內容不符，請用相同切分、方法與種子重跑第 2 步。`--run-missing` 只補缺少紀錄的實驗，請勿混用不同批次。可參考[獨立工作目錄範例](docs/TFIDF_RECHECK.md)保留舊結果。
-
-在專案根目錄用 `xelatex -output-directory=docs docs/FINAL_REPORT.tex` 可重建報告。將檔名換成 `DEMO_SCRIPT.tex` 或 `VIDEO_SCRIPT.tex` 可重建兩份講稿。兩者共用 `docs/speaking.sty`，需安裝 XeLaTeX、xeCJK 和 TeX Gyre Heros。
+TF-IDF 的同距判定已改用稀疏單位向量的內積。第 2 步將距離版本及各維度投影的 SHA-256 寫入實驗紀錄。第 3、7、8、9 步讀座標時會核對檔案內容。舊檔若缺少雜湊、版本過舊或內容不符，請用相同切分、方法與種子重跑第 2 步。`--run-missing` 只補缺少紀錄的實驗，請勿混用不同批次。若要保留舊結果，請在各步驟用 `--work-dir` 指定同一個新工作目錄。
 
 ## 快速開始
 
@@ -82,7 +81,7 @@ python scripts/03_run_downstream.py --split A --method svd --seed 11
 python scripts/04_plot_figures.py --split A --method svd --seed 11
 ```
 
-第 1 步同時產生 A 與 B1–B4，並依各組共同評估集抽出 C 子集。正式資料的筆數應與 [計畫第 2 節](PLAN.md#2-資料切分與品質檢查) 一致。第 2–4 步一次處理一組設定，請在三個指令中使用相同的參數。繪圖只需要第 2 步的結果，可略過分群。
+第 1 步同時產生 A 與 B1–B4，並依各組共同評估集抽出 C 子集。每組測試集有 6,750 句，排除 TF-IDF 零向量後的共同評估筆數見[書面報告](docs/41371216h_final_report.tex)。第 2–4 步一次處理一組設定，請在三個指令中使用相同的參數。繪圖只需要第 2 步的結果，可略過分群。
 
 ### 比較多個種子與臨界維度
 
@@ -172,7 +171,7 @@ python scripts/11_benchmark_tables.py outputs/clinc150/minilm/A/with-umap/benchm
 python scripts/11_benchmark_tables.py outputs/clinc150/A/with-umap/benchmark.json --figure tfidf-downstream.png
 ```
 
-第 10 步會固定數值運算庫的執行緒設定。請依序執行，完整計時會多次擬合 UMAP。省略 `--include-umap` 時，結果放在 A 目錄下。第 11 步核對完成狀態、種子和統計後，將 Markdown 表格印到終端機，加上 `--figure` 可另存圖表。各欄的計時範圍與判讀見[下游報告](docs/DOWNSTREAM.md)。
+第 10 步會固定數值運算庫的執行緒設定。請依序執行，完整計時會多次擬合 UMAP。省略 `--include-umap` 時，結果放在 A 目錄下。第 11 步核對完成狀態、種子和統計後，將 Markdown 表格印到終端機，加上 `--figure` 可另存圖表。
 
 ### 延伸比較 · Autoencoder、768 維 BGE 與 PCA 白化
 
@@ -189,7 +188,7 @@ python scripts/13_extension_report.py
 
 - 第 12 步在 `outputs/clinc150/extensions/` 寫入 `minilm.json` 和 `bge.json`。兩者都含各組原始分數、PCA 和白化 PCA。MiniLM 另含內層 PCA、AE 三種子的逐維結果、驗證索引和各輪重建誤差。
 - 第 13 步讀取兩份結果，核對設定、索引、向量快取鍵、維度與種子，再產生 `summary.json`、`tables.md` 和 `retention.png`。相同設定可直接重建圖表，無須重新編碼或訓練。原始資料和第 1 步索引需保留。
-- `--demo` 示範需在第 1、12、13 步都指定，第 1 步請省略 `--download`。兩種模型首次編碼仍需下載。詳細方法與數據見[延伸報告](docs/EXTENSIONS.md)。
+- `--demo` 示範需在第 1、12、13 步都指定，第 1 步請省略 `--download`。兩種模型首次編碼仍需下載。
 
 ### S1–S3 · 意圖與領域分群、連結方式及同領域近鄰
 
@@ -201,7 +200,7 @@ python scripts/14_domain_diagnostics.py
 python scripts/15_domain_report.py
 ```
 
-第 14 步在 `outputs/clinc150/domain-diagnostics/` 產生 `runs.json`。第 15 步檢查切分、種子與快取鍵，重建 `summary.json`、`tables.md`、`linkage.png` 和 `neighbors.png`。可直接查看[完整數據](docs/DOMAIN_TABLES.md)。
+第 14 步在 `outputs/clinc150/domain-diagnostics/` 產生 `runs.json`。第 15 步檢查切分、種子與快取鍵，重建 `summary.json`、`tables.md`、`linkage.png` 和 `neighbors.png`。
 
 ### 命令列參數
 
@@ -245,4 +244,4 @@ outputs/clinc150/A/svd-11/
 
 ## 後續工作
 
-後續可測試 UMAP 鄰居數或加入距離保留損失，檢查未見領域的結論對設定是否敏感。其他選做方向見[研究計畫](PLAN.md)。
+後續可測試 UMAP 鄰居數或加入距離保留損失，檢查未見領域的結論對設定是否敏感。

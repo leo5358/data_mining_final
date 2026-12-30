@@ -1,4 +1,4 @@
-"""Offline checks for the data and evaluation invariants in PLAN.md."""
+"""Offline checks for the data and evaluation invariants."""
 
 import hashlib
 import json

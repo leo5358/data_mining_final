@@ -1,4 +1,4 @@
-"""Read CLINC150 and build the out-of-sample splits in PLAN.md."""
+"""Read CLINC150 and build the within-domain and held-out domain splits."""
 
 import json
 import unicodedata
@@ -55,7 +55,7 @@ def load_clinc(directory: Path, dataset: dict, *, download: bool = False) -> lis
         or len(mapping) != 150
         or Counter(r.intent for r in rows) != {intent: 150 for intent in mapping}
     ):
-        raise ValueError("CLINC150 的領域、意圖或樣本數與 PLAN.md 不符。")
+        raise ValueError("CLINC150 應有 10 個領域，每個領域 15 種意圖，每種意圖 150 句。")
     return rows
 
 

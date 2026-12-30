@@ -30,6 +30,12 @@ outputs/*
 *.zip
 *.tar.gz
 
+# Track only the written report among local project documents and slides
+/PLAN.md
+/docs/*
+!/docs/41371216h_final_report.tex
+/presentation/
+
 # LaTeX / Reports build files
 *.aux
 *.log
