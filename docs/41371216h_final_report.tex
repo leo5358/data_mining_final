@@ -3,7 +3,7 @@
 %   xelatex -output-directory=docs docs/41371216h_final_report.tex
 % 也可以單獨上傳這個檔案至 Overleaf，編譯器選 XeLaTeX。圖表不需外部檔案。
 %
-% 寫作方式：在下方六個空的 {} 內填入自己的段落，對應的灰色提示就會消失。
+% 寫作方式：在下方空的 {} 內填入自己的段落，對應的灰色提示就會消失。
 % 百分號請寫成 \%，底線寫成 \_。各段建議 2–3 句，可自行調整正文及分頁。
 % 交稿前請核對 AI 使用說明和個人資料，並確認 PDF 已沒有「待寫」字樣。
 \documentclass[11pt,a4paper]{article}
@@ -11,13 +11,15 @@
 \newcommand{\AuthorName}{楊立宇}
 \newcommand{\GroupName}{第 5 組}
 \newcommand{\ReportTitle}{文字向量降維對同意圖近鄰純度的影響}
-\newcommand{\Motivation}{}   % 想解決的問題與使用情境
-\newcommand{\Tolerance}{}    % 選擇 15 個鄰居、容許相對損失 5% 的理由
-\newcommand{\MiniLMResult}{} % 固定 32 維，比較 MiniLM 的三種方法
-\newcommand{\TfidfResult}{}  % 比較 TF-IDF 在兩種情境下的排序與差距
-\newcommand{\Choice}{}       % 已見領域與未見領域的方法及維度選擇
-\newcommand{\Discussion}{}   % 可能原因與限制，區分實測結果與推測
-\newcommand{\AIUsage}{我用 OpenAI Codex 檢查程式、撰寫測試、核對數據、整理大綱與製作 \LaTeX{} 圖表。}
+\newcommand{\Motivation}{以銀行客服查找歷史問答為例，案例越多，儲存句向量與搜尋相似句的成本就越高。降低 MiniLM 稠密向量的維度能節省記憶體，並減少計算距離所需的運算量。但若降維後搜尋「查餘額」時，系統優先列出「轉帳」案例，客服人員就得花時間排除無關結果，甚至可能提供錯誤的操作指引。}
+\newcommand{\Tolerance}{前 15 名的平均命中數由 13.77 句降至 13.14 句，每次查詢平均少了 0.63 句。若由客服人員挑選回覆，平均仍有 13 筆以上的同意圖案例可供參考，因此我願意接受這項損失以節省儲存空間。若系統直接依第一名自動分流，則還須評估首位命中率及分流錯誤的代價。}
+\newcommand{\MiniLMResult}{固定在 32 維時，PCA 在 A 與 B 之間的保留率差距最小，A 為 100.89\%，B 平均為 96.98\%，相差 3.91 個百分點。RP 在 B 的平均保留率為 86.50\%，高於 A 的 71.99\%。UMAP 的落差最大，B 的平均保留率僅 42.19\%，比 A 的 100.53\% 低 \key{58.34 個百分點}。}
+\newcommand{\TfidfResult}{在 Setting A 中，UMAP 於所有受測維度的保留率均超過 100\%。然而，在 Setting B 中，UMAP 的平均保留率自 8 維起便維持在 40\% 左右，未隨維度增加而明顯改善。相較之下，隨機投影的平均保留率由 2 維的 7.40\% 提升至 128 維的 93.24\%，超越 Truncated SVD 與 UMAP，但仍未達到預設的 95\% 門檻。}
+\newcommand{\Choice}{若上線後的查詢仍屬於訓練時見過的意圖，且優先考量儲存空間，我會選擇 MiniLM 搭配 UMAP 降至 2 維。若出現新意圖，應先重新評估檢索品質，必要時納入新案例重新擬合 UMAP。\par
+若系統需處理未見領域，我會選擇 MiniLM 搭配 PCA。32 維是 PCA 在五個切分中都達標的最小受測維度。以原始 384 維向量為基準，在相同數值精度下，UMAP 降至 2 維可節省 \key{99.48\%} 的向量儲存空間，PCA 降至 32 維則可節省 \key{91.67\%}。}
+\newcommand{\Discussion}{同樣將 MiniLM 降至 32 維，PCA 與 RP 在 B 的平均保留率分別為 96.98\% 與 86.50\%，均高於 UMAP 的 42.19\%。RP 無須從訓練資料學習投影方向，表現仍優於 UMAP。據此，我推測 UMAP 在訓練時學到的局部近鄰關係可能難以反映新領域的意圖差異。\par
+後續可固定 MiniLM 測試向量、候選集合、訓練樣本數、維度與隨機種子，分別擬合兩組 UMAP。一組納入目標領域的其他語句，另一組完全排除該領域，再比較兩組的保留率。}
+\newcommand{\AIUsage}{實驗規劃階段，OpenAI 的 GPT-6.3 Astra 協助選定同意圖近鄰純度（P@15）作為主要評估指標，並將保留率門檻訂為 95\%。我也使用 OpenAI Codex 撰寫與檢查測試、核對數據、整理大綱與製作 \LaTeX{} 圖表，並審核報告用語與正確性。}
 
 % ---------- 排版 ----------
 \usepackage[left=21mm,right=21mm,top=24mm,bottom=23mm,
@@ -102,7 +104,7 @@
 \entry{\Motivation}{以一個實際需求說明為何要壓縮向量，以及找錯相似句會帶來什麼影響。}
 
 \topic{01　資料集與切分方式（Setting A 與 B）}
-我合併 \href{https://github.com/clinc/oos-eval/tree/828f8093932c8fe6ca7936c3d2e52903b1c523de/data}{CLINC150} 的訓練、驗證與測試資料，排除範圍外語句（OOS），保留 22,500 句、150 種意圖（intent）與 10 個領域（domain）。例如「轉帳」和「查餘額」都屬於銀行領域，卻代表不同意圖。
+我合併 \href{https://github.com/clinc/oos-eval/tree/828f8093932c8fe6ca7936c3d2e52903b1c523de/data}{CLINC150} 的訓練、驗證與測試資料，排除範圍外語句（OOS），保留 22,500 句、150 種意圖（intent）與 10 個領域（domain）。上述「轉帳」和「查餘額」都屬於銀行領域，卻代表不同意圖。
 
 \textbf{Setting A　已見領域的新句子。}每種意圖取 105 句訓練、45 句測試。訓練集與測試集都包含全部 150 種意圖。
 
@@ -124,16 +126,16 @@ B4 & 工作、交通、居家       & 6,748 & 89.83\% & 70.49\% \\
 \end{tabular*}\par}
 
 \topic{02　同意圖近鄰純度（P@15）與保留率門檻}
-每句在共同評估集內以歐氏距離找出最近的 15 句，排除自己。只有意圖標籤相同才算命中。若轉帳查詢找回 12 句轉帳，該句純度為 \(12/15=80\%\)。所有查詢的平均純度即 \textbf{P@15}。
+每句在共同評估集內以歐氏距離找出最近的 15 句，排除自己。只有意圖標籤相同才算命中。若其中 12 句命中，該句純度為 \(12/15=80\%\)。所有查詢的平均純度即 \textbf{P@15}。我選擇前 15 名以降低單筆結果的影響。少命中一句時，前 5 名的純度下降 20 個百分點，前 15 名則下降約 6.67 個百分點。
 
-固定切分與表示法，以 \(P_0\) 表示原始 P@15，\(P_d\) 表示降至 \(d\) 維後的平均 P@15。我將\key{保留率達 95\%} 定為可接受的標準，並找出符合條件的最小受測維度 \(d_{95}\)。
+固定切分與表示法，以 \(P_0\) 表示原始 P@15，\(P_d\) 表示降至 \(d\) 維後的平均 P@15。本研究預先將\key{保留率達 95\%} 定為比較門檻，並找出符合條件的最小受測維度 \(d_{95}\)。
 \[
  R_d=\frac{P_d}{P_0},\qquad
  d_{95}=\min\{d\in\{2,8,16,32,64,128\}\mid R_d\geq 0.95\}.
 \]
-以 B1 的 MiniLM 搭配 PCA 為例，降至 32 維後，P@15 從 91.78\% 降至 87.61\%。用未四捨五入的分數計算，保留率為 \key{95.45\%}，符合標準。
+這項門檻容許平均命中數相對減少 5\%。若降維後平均命中數增加，保留率就會超過 100\%。
 
-這項門檻容許整體純度相對下降 5\%。即使達標，個別意圖仍可能退步。若更多同意圖的句子進入前 15 名，保留率也可能超過 100\%。
+以 B1 的 MiniLM 為例，原始 P@15 為 91.78\%，容許的平均損失為 \(15\times 91.78\%\times 5\%\approx 0.69\) 句。PCA 降至 32 維後，P@15 為 87.61\%。以未四捨五入的分數計算，保留率為 \key{95.45\%}，符合標準。
 
 \entry{\Tolerance}{說明為什麼觀察前 15 句，以及在你的使用情境下，為何可以接受這個損失幅度。}
 
@@ -179,6 +181,9 @@ B4 & 工作、交通、居家       & 6,748 & 89.83\% & 70.49\% \\
 
 \newpage
 % ---------- 第 3 頁：比較、討論、重現 ----------
+\linespread{1.07}\selectfont
+\setlength{\parskip}{3.5pt}
+\renewcommand{\arraystretch}{1.07}
 \headline{達到 95\% 保留率的最小受測維度}{results}
 下表依每個切分分別判定 \(d_{95}\)。數字代表首次達標的維度，「—」表示六個受測維度皆未達標。判定使用未四捨五入的實驗值。
 
@@ -200,8 +205,6 @@ TF-IDF & Truncated SVD & — & — & — & — & — \\
 \topic{05　已見與未見領域的降維方法選擇}
 在 A 中，UMAP 將兩種表示法降至 2 維就能達標。此時 TF-IDF 的 P@15 為 54.66\%，保留率為 101.93\%。MiniLM 的 P@15 為 78.17\%，保留率為 99.24\%。前者相對於自身基準改善較多，後者找回的同意圖句比例較高。
 
-將 MiniLM 固定在 32 維，PCA、UMAP 和 RP 在 B1 至 B4 的平均保留率依序為 \key{96.98\%}、42.19\% 和 86.50\%。逐組檢查，只有 MiniLM 搭配 PCA 在五個切分都達標。
-
 \entry{\Choice}{根據實測維度與純度，分別說明在已見與未見領域中選擇降維方法及維度的理由。}
 
 \topic{06　結果討論與研究限制}
@@ -210,7 +213,7 @@ TF-IDF & Truncated SVD & — & — & — & — & — \\
 \entry{\Discussion}{提出一個能解釋 UMAP 在 A、B 表現差異的假設，並說明驗證時需要控制的條件。}
 
 \topic{07　實驗環境與執行方式}
-\subtext{初步實驗使用 Linux x86\_64、Python 3.12、scikit-learn 1.10.0 與 umap-learn 0.6.1。跨平台重跑時，UMAP 的數值可能略有差異。}
+\subtext{本研究於 Linux x86\_64 環境下進行實驗，使用 Python 3.12、scikit-learn 1.10.0 與 umap-learn 0.6.1。跨平台重跑時，UMAP 的數值可能略有差異。}
 \subtext{\textbf{執行方式}\quad 安裝 Git、Make 和 Python 3.12 後，在終端機依序執行下列指令。若已在專案根目錄，只需執行最後一行。}
 {\small\ttfamily
 git clone \href{https://github.com/leo5358/data_mining_final}{https://github.com/leo5358/data\_mining\_final.git}\\
@@ -218,6 +221,6 @@ cd data\_mining\_final\\
 make experiment\par}
 \subtext{首次執行會連網下載套件、CLINC150 和 MiniLM 模型。程式會依序完成資料切分與降維比較，將五組切分的 P@15、保留率曲線與 \(d_{95}\) 表格存入 \texttt{outputs/clinc150/experiment/}。中斷後可用同一指令續跑。}
 
-\subtext{\textbf{數據版本}\quad 本文使用\sourcefile{docs/RESULTS.md}{初步實驗的完整結果}。後續修正 TF-IDF 的同距排序時，僅重跑原始基準、Truncated SVD 與 RP，故三種方法均沿用同一批初步數據。}
+\subtext{\textbf{數據一致性與驗證}\quad 為使各降維方法可直接比較，本文的\sourcefile{docs/RESULTS.md}{實驗結果}均採用相同的距離計算與同距排序規則。修正 TF-IDF 的同距排序後，另行重算原始基準、Truncated SVD 與 RP。UMAP 未納入此次重算。\href{https://github.com/leo5358/data_mining_final/blob/b797e9ba188210183808e966ebbc9d6f27d73caf/docs/TFIDF_RECHECK.md}{驗證結果}顯示，Truncated SVD 與 RP 在五個切分的所有受測維度均未達到 95\% 保留率門檻，與原有結論一致。}
 \subtext{\textbf{生成式 AI 使用}\quad \AIUsage}
 \end{document}
