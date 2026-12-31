@@ -4,6 +4,35 @@
 
 **[個人期末書面報告（LaTeX）](docs/41371216h_final_report.tex)**
 
+## 重現書面報告的實驗
+
+在專案根目錄執行下列指令。需有 Make 和 Python 3.12，首次執行需連網下載套件、CLINC150 和 MiniLM 模型。
+
+```sh
+make experiment
+```
+
+指令會建立或使用 `.venv`，安裝固定版本的相依套件並準備資料。如果現有的 `.venv` 使用其他 Python 版本，可用 `make experiment EXPERIMENT_ENV=venv` 另建 Python 3.12 環境。
+
+[實驗程式](scripts/17_experiment.py) 依照[設定檔](configs/experiment.yaml)執行 A、B1–B4。MiniLM 比較 PCA、UMAP 和高斯隨機投影，TF-IDF 比較 Truncated SVD、UMAP 和高斯隨機投影。每種方法測試 2、8、16、32、64、128 維。PCA 每個維度跑一次，其他方法使用種子 11、23、42，共 480 次投影。
+
+每個切分都在共同評估集內排除自己，計算同意圖的 P@15。先平均各種子的 P@15，再除以同切分、同表示法的原始 P@15。最小達標維度 `d95` 依未四捨五入的保留率判定。B 的曲線是 B1–B4 保留率的等權平均。
+
+結果寫入 `outputs/clinc150/experiment/`，不修改報告原始檔。
+
+| 檔案 | 內容 |
+|---|---|
+| `results.md` | 原始純度、最小達標維度、各維度的保留率與實測 P@15 |
+| `retention.png` | MiniLM 與 TF-IDF 在 A 和 B 的四張保留率曲線圖 |
+| `summary.json` | 未四捨五入的彙整數據、設定與版本 |
+| `scores/` | 各組的原始分數與逐種子、逐維度的計算進度 |
+
+UMAP 耗時較長。中斷後再次執行 `make experiment` 會重用設定相符的已完成分數。預設最多同時處理四組，記憶體有限時可用 `make experiment EXPERIMENT_JOBS=1`。如需從頭重算並保留舊結果，可用 `make experiment EXPERIMENT_ARGS="--work-dir /tmp/clinc-new"` 指定新的空目錄。
+
+為重現報告的初步實驗，這個指令對未降維的 TF-IDF 使用原版 scikit-learn 歐氏距離計算。第 2 步的一般流程仍採修正後的同距判定，兩者的結果分開儲存。跨平台執行時，浮點運算與 UMAP 的數值可能略有差異。
+
+## 編譯書面報告
+
 在專案根目錄使用 XeLaTeX 編譯。圖表由 TikZ 繪製，無須額外的圖片檔。
 
 ```sh
@@ -27,7 +56,7 @@ MiniLM 搭配 PCA 在 A 和 B1–B4 都於 32 維首次達到 95% 門檻。UMAP 
 
 **MiniLM 降維結果**　A 和 B1–B4 的 PCA 都在 32 維首次保留至少 95% 的原始 P@15。隨機投影在 A 的受測範圍內未達標，在 B1–B4 則於 64 或 128 維達標。
 
-**TF-IDF 降維結果**　Setting A 已完成兩種方法、六個維度與三個隨機種子的比較。128 維時，SVD 與隨機投影分別保留原始 P@15 的 78.59% 和 66.71%。在這六個維度中，兩者都未達 95% 門檻。
+**TF-IDF 降維結果**　書面報告的 Setting A 初步實驗中，128 維的 SVD 與隨機投影分別保留原始 P@15 的 78.58% 和 66.71%。兩者在六個受測維度都未達 95% 門檻。使用第 2 步修正後的同距排序，SVD 在 128 維的保留率為 78.59%。
 
 ## 正式資料的離線展示
 

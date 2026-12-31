@@ -10,7 +10,7 @@ from .data_loader import sample_hash
 from .distances import squared_norms, unit_distances_sq, unit_rows
 
 
-def exact_neighbors(reference, ids, k, *, queries=None, tie_seed=42):
+def exact_neighbors(reference, ids, k, *, queries=None, tie_seed=42, legacy_tfidf=False):
     """Return reference indices in query order. Omit queries for leave-one-out."""
     n = reference.shape[0]
     exclude_self = queries is None
@@ -23,7 +23,8 @@ def exact_neighbors(reference, ids, k, *, queries=None, tie_seed=42):
         queries = reference
         inverse = np.argsort(order)
     unit_sparse = False
-    if issparse(reference) and issparse(queries):
+    # Only the original report used sklearn's row norms to rank sparse TF-IDF ties.
+    if not legacy_tfidf and issparse(reference) and issparse(queries):
         reference = reference.astype(np.float64, copy=False)
         queries = queries.astype(np.float64, copy=False)
         right = squared_norms(reference)
@@ -50,10 +51,10 @@ def exact_neighbors(reference, ids, k, *, queries=None, tie_seed=42):
     return result
 
 
-def neighborhood_purity(x, ids, intents, neighbors, tie_seed=42):
+def neighborhood_purity(x, ids, intents, neighbors, tie_seed=42, *, legacy_tfidf=False):
     if not neighbors or min(neighbors) < 1 or len(intents) != x.shape[0]:
         raise ValueError("近鄰數或標籤筆數有誤。")
-    nearest = exact_neighbors(x, ids, max(neighbors), tie_seed=tie_seed)
+    nearest = exact_neighbors(x, ids, max(neighbors), tie_seed=tie_seed, legacy_tfidf=legacy_tfidf)
     labels = np.asarray(intents)
     matches = labels[nearest] == labels[:, None]
     return {f"purity@{k}": float(matches[:, :k].mean()) for k in neighbors}

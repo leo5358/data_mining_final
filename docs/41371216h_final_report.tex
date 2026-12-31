@@ -209,8 +209,14 @@ TF-IDF & Truncated SVD & — & — & — & — & — \\
 
 \entry{\Discussion}{提出一個能解釋 UMAP 在 A、B 表現差異的假設，並說明驗證時需要控制的條件。}
 
-\topic{07　實驗環境與使用套件}
-\subtext{實驗使用 Linux x86\_64、Python 3.12、scikit-learn 1.10.0 與 umap-learn 0.6.1}
+\topic{07　實驗環境與執行方式}
+\subtext{初步實驗使用 Linux x86\_64、Python 3.12、scikit-learn 1.10.0 與 umap-learn 0.6.1。跨平台重跑時，UMAP 的數值可能略有差異。}
+\subtext{\textbf{執行方式}\quad 安裝 Git、Make 和 Python 3.12 後，在終端機依序執行下列指令。若已在專案根目錄，只需執行最後一行。}
+{\small\ttfamily
+git clone \href{https://github.com/leo5358/data_mining_final}{https://github.com/leo5358/data\_mining\_final.git}\\
+cd data\_mining\_final\\
+make experiment\par}
+\subtext{首次執行會連網下載套件、CLINC150 和 MiniLM 模型。程式會依序完成資料切分與降維比較，將五組切分的 P@15、保留率曲線與 \(d_{95}\) 表格存入 \texttt{outputs/clinc150/experiment/}。中斷後可用同一指令續跑。}
 
 \subtext{\textbf{數據版本}\quad 本文使用\sourcefile{docs/RESULTS.md}{初步實驗的完整結果}。後續修正 TF-IDF 的同距排序時，僅重跑原始基準、Truncated SVD 與 RP，故三種方法均沿用同一批初步數據。}
 \subtext{\textbf{生成式 AI 使用}\quad \AIUsage}

@@ -36,7 +36,7 @@ def summarize_method(runs, dimensions, original):
     for d in sorted(dimensions):
         scores = [run["scores"][str(d)] for run in runs]
         row = {name: describe([s[name] for s in scores]) for name in original}
-        for name in ("domain_nmi", "domain_ari"):
+        for name in original.keys() & {"domain_nmi", "domain_ari"}:
             row[name]["delta"] = row[name]["mean"] - original[name]
         row["retention"] = None
         if baseline > 0:
